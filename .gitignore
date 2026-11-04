@@ -1,0 +1,7 @@
+plugged/
+undo/
+*.un~
+*.swp
+*.swo
+.viminfo
+.netrwhist

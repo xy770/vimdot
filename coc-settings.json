@@ -1,0 +1,10 @@
+{
+  "clangd.path": "/usr/bin/clangd",
+  "clangd.arguments": [
+    "--background-index",
+    "--clang-tidy",
+    "--completion-style=detailed"
+  ],
+  "suggest.autoTrigger": "always",
+  "diagnostic.checkCurrentLine": true
+}
