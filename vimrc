@@ -1,11 +1,17 @@
 " ======================================================
-" Arch Linux Vim C 语言轻量开发环境（KISS 优化版）
-" 兼容 Makefile + GDB + coc.nvim
+" Vim KISS 配置：C / C++23 / Markdown / Termdebug
+" 可迁移：Arch Linux、Termux
+" 缺少可选依赖时自动降级，用 :VimDoctor 自检
+" 仓库：~/.vim
 " ======================================================
 
 set nocompatible
 filetype plugin indent on
 syntax enable
+
+" 工具输出统一英文：gdb / gcc / clangd 的提示更好读
+" 当前系统 LANG=zh_CN.UTF-8 会把 gdb 的消息本地化
+let $LC_MESSAGES = 'C'
 
 " ---------- 基础显示与体验 ----------
 if has('termguicolors')
@@ -33,7 +39,6 @@ set mouse=a
 set nobackup
 set nowritebackup
 set noswapfile
-set undofile
 set autoread
 set splitbelow
 set splitright
@@ -43,12 +48,17 @@ set laststatus=2
 set title
 set showmatch
 set backspace=indent,eol,start
+" 块选择时允许光标越过行尾，Ctrl-V 处理长短不齐的行更方便
+set virtualedit=block
 
-" 撤销文件目录
-if !isdirectory(expand('~/.vim/undo'))
-  call mkdir(expand('~/.vim/undo'), 'p')
+" 撤销文件目录（没有 +persistent_undo 时自动跳过）
+if has('persistent_undo')
+  set undofile
+  if !isdirectory(expand('~/.vim/undo'))
+    call mkdir(expand('~/.vim/undo'), 'p')
+  endif
+  set undodir=~/.vim/undo
 endif
-set undodir=~/.vim/undo
 
 " 中文编码兼容
 set fileencoding=utf-8
@@ -62,62 +72,83 @@ set softtabstop=4
 set autoindent
 set smartindent
 
-autocmd FileType make setlocal noexpandtab
-autocmd FileType c,cpp setlocal colorcolumn=80
+" Markdown 标题折叠（Vim 自带 markdown ftplugin 的功能）
+let g:markdown_folding = 1
 
-" 打开文件时恢复上次光标位置
-autocmd BufReadPost *
-      \ if line("'\"") >= 1 && line("'\"") <= line("$") |
-      \   exe "normal! g`\"" |
-      \ endif
+augroup vim_kiss
+  autocmd!
+  autocmd FileType make setlocal noexpandtab
+  autocmd FileType c,cpp setlocal colorcolumn=80
+  autocmd FileType markdown setlocal wrap linebreak
+        \ conceallevel=2 concealcursor=nc foldlevel=99
+  " 打开文件时恢复上次光标位置
+  autocmd BufReadPost *
+        \ if line("'\"") >= 1 && line("'\"") <= line("$") |
+        \   exe "normal! g`\"" |
+        \ endif
+augroup END
 
 let mapleader = ' '
 
-" ---------- 配色 ----------
-colorscheme darklavender
+" ---------- 配色（配色缺失时保持默认，不报错） ----------
+if filereadable(expand('~/.vim/colors/darklavender.vim'))
+  colorscheme darklavender
+endif
 
-" ---------- 插件 ----------
-call plug#begin('~/.vim/plugged')
-Plug 'neoclide/coc.nvim', {'branch': 'release'}
-Plug 'octol/vim-cpp-enhanced-highlight'
-call plug#end()
+" ---------- 插件（没有 vim-plug 也能用基础功能） ----------
+let s:has_plug = filereadable(expand('~/.vim/autoload/plug.vim'))
+if s:has_plug
+  call plug#begin('~/.vim/plugged')
+  Plug 'neoclide/coc.nvim', {'branch': 'release'}
+  Plug 'octol/vim-cpp-enhanced-highlight'
+  call plug#end()
+endif
 
-" ---------- coc.nvim ----------
-let g:coc_global_extensions = ['coc-clangd']
+" ---------- coc.nvim（没有 node/coc 时自动降级为普通 Vim） ----------
+let s:has_coc = s:has_plug
+      \ && isdirectory(expand('~/.vim/plugged/coc.nvim'))
+      \ && executable('node')
 
-function! CheckBackspace() abort
-  let col = col('.') - 1
-  return !col || getline('.')[col - 1] =~# '\s'
-endfunction
+if s:has_coc
+  let g:coc_global_extensions = ['coc-clangd']
 
-inoremap <silent><expr> <TAB>
-      \ coc#pum#visible() ? coc#pum#next(1) :
-      \ CheckBackspace() ? "\<Tab>" :
-      \ coc#refresh()
-inoremap <expr><S-TAB> coc#pum#visible() ? coc#pum#prev(1) : "\<C-h>"
-inoremap <silent><expr> <CR> coc#pum#visible() ? coc#pum#confirm() : "\<C-g>u\<CR>"
-inoremap <silent><expr> <C-Space> coc#refresh()
+  function! CheckBackspace() abort
+    let col = col('.') - 1
+    return !col || getline('.')[col - 1] =~# '\s'
+  endfunction
 
-" LSP 跳转 / 重构 / 诊断
-nmap <silent> gd <Plug>(coc-definition)
-nmap <silent> gy <Plug>(coc-type-definition)
-nmap <silent> gi <Plug>(coc-implementation)
-nmap <silent> gr <Plug>(coc-references)
-nmap <silent> <leader>rn <Plug>(coc-rename)
-nmap <silent> <leader>ac <Plug>(coc-codeaction)
-nmap <silent> [g <Plug>(coc-diagnostic-prev)
-nmap <silent> ]g <Plug>(coc-diagnostic-next)
+  inoremap <silent><expr> <TAB>
+        \ coc#pum#visible() ? coc#pum#next(1) :
+        \ CheckBackspace() ? "\<Tab>" :
+        \ coc#refresh()
+  inoremap <expr><S-TAB> coc#pum#visible() ? coc#pum#prev(1) : "\<C-h>"
+  inoremap <silent><expr> <CR> coc#pum#visible() ? coc#pum#confirm() : "\<C-g>u\<CR>"
+  inoremap <silent><expr> <C-Space> coc#refresh()
+
+  " LSP 跳转 / 重构 / 诊断
+  nmap <silent> gd <Plug>(coc-definition)
+  nmap <silent> gy <Plug>(coc-type-definition)
+  nmap <silent> gi <Plug>(coc-implementation)
+  nmap <silent> gr <Plug>(coc-references)
+  nmap <silent> <leader>rn <Plug>(coc-rename)
+  nmap <silent> <leader>ac <Plug>(coc-codeaction)
+  nmap <silent> [g <Plug>(coc-diagnostic-prev)
+  nmap <silent> ]g <Plug>(coc-diagnostic-next)
+
+  " 重启 clangd（.clangd / compile_commands.json 改动后使用）
+  nnoremap <silent> <leader>cr :CocRestart<CR>
+endif
 
 " ---------- 文件查找 / 缓冲区 / 搜索 ----------
-set path+=.,src/**,include/**
+set path+=.,src/**,include/**,modules/**
 nnoremap <leader>ff :find<Space>
 nnoremap <silent> <leader>bl :ls<CR>
 nnoremap <silent> <leader>bn :bnext<CR>
 nnoremap <silent> <leader>bp :bprevious<CR>
 nnoremap <silent> <leader>bd :bdelete<CR>
 
-" 搜索光标下的单词进 quickfix
-nnoremap <leader>g :vimgrep /<C-r><C-w>/ **/*.c **/*.h<CR>:copen<CR>
+" 搜索光标下的单词进 quickfix（C / C++ 全项目）
+nnoremap <leader>/ :vimgrep /<C-r><C-w>/ **/*.c **/*.h **/*.cpp **/*.cc **/*.cxx **/*.hpp **/*.cppm<CR>:copen<CR>
 nnoremap <silent> ]q :cnext<CR>
 nnoremap <silent> [q :cprevious<CR>
 
@@ -125,11 +156,16 @@ nnoremap <silent> [q :cprevious<CR>
 nnoremap <silent> <leader>w :update<CR>
 nnoremap <silent> <leader>h :nohlsearch<CR>
 
-" 窗口切换（Ctrl-h/j/k/l）
+" 窗口切换（Normal 模式单键 Ctrl-h/j/k/l）
 nnoremap <silent> <C-h> <C-w>h
 nnoremap <silent> <C-j> <C-w>j
 nnoremap <silent> <C-k> <C-w>k
 nnoremap <silent> <C-l> <C-w>l
+
+" ---------- 68 键：临时标记不碰反引号 ----------
+" mm 设置标记 m；Space j 跳回；多个命名标记仍用 ma / 'a / `a
+nnoremap <silent> <leader>J mm
+nnoremap <silent> <leader>j :silent! execute "normal! `m"<CR>
 
 " ---------- 文件浏览 (netrw) ----------
 let g:netrw_banner = 0
@@ -161,62 +197,41 @@ highlight Member       guifg=#7fd8c8 guibg=NONE gui=NONE ctermfg=116 ctermbg=NON
 highlight link cMember        Member
 highlight link cppMember      Member
 
-" ---------- .h <-> .c 切换 ----------
-function! s:SwitchHeaderSource() abort
-  let l:cur  = expand('%:p')
-  let l:name = expand('%:t:r')
-  let l:ext  = expand('%:e')
-  let l:root = getcwd()
-
-  if l:ext =~# '^c\%(pp\|c\)\?$'
-    let l:list = [
-          \ l:root . '/include/' . l:name . '.h',
-          \ l:root . '/include/' . l:name . '.hpp',
-          \ substitute(l:cur, '\.\w\+$', '.h', ''),
-          \ ]
-  elseif l:ext =~# '^h\%(pp\|h\)\?$'
-    let l:list = [
-          \ l:root . '/src/' . l:name . '.c',
-          \ l:root . '/src/' . l:name . '.cpp',
-          \ l:root . '/src/' . l:name . '.cc',
-          \ substitute(l:cur, '\.\w\+$', '.c', ''),
-          \ ]
-  else
-    echo 'unsupported: ' . l:ext
-    return
-  endif
-
-  for l:f in l:list
-    if filereadable(l:f)
-      execute 'edit ' . fnameescape(l:f)
-      return
-    endif
-  endfor
-  echo 'no pair: ' . l:cur
-endfunction
-nnoremap <leader>a :call <SID>SwitchHeaderSource()<CR>
-
-" ---------- K 键查看 man 手册 (修复 E492) ----------
-" 不再使用 :Man 命令，直接调用系统底层 man 3
-
 " ======================================================
 " ---------- Makefile + GDB KISS 工作流 ----------
 " ======================================================
 
-" 绑定 make 命令
-set makeprg=make
+if executable('make')
+  set makeprg=make
+endif
 
 " 编译：失败且有错误时自动打开 quickfix
 function! s:Make() abort
+  if !executable('make')
+    echohl ErrorMsg
+    echom '缺少 make。Arch: sudo pacman -S make | Termux: pkg install make'
+    echohl None
+    return
+  endif
   make
   if v:shell_error != 0 && !empty(getqflist())
     copen
   endif
 endfunction
 
-" 编译、运行、清理、生成 compdb
 nnoremap <silent> <leader>m :call <SID>Make()<CR>
-nnoremap <silent> <leader>r :term make run<CR>
+
+" 运行 / 清理 / 生成 compdb（缺少 make 时给出明确提示）
+function! s:Run() abort
+  if !executable('make')
+    echohl ErrorMsg
+    echom '缺少 make。Arch: sudo pacman -S make | Termux: pkg install make'
+    echohl None
+    return
+  endif
+  term make run
+endfunction
+nnoremap <silent> <leader>r :call <SID>Run()<CR>
 nnoremap <silent> <leader>mc :!make clean<CR>
 nnoremap <silent> <leader>mg :!make compdb<CR>
 
@@ -225,19 +240,50 @@ nnoremap <silent> <leader>co :copen<CR>
 nnoremap <silent> <leader>cc :cclose<CR>
 
 " ---------- 调试：termdebug + gdb ----------
+" 前置条件：Makefile 用 Debug/-g 构建，否则 gdb 报
+"   No symbol table is loaded. Use the "file" command.
 silent! packadd termdebug
-let g:termdebug_config = {'wide': 1, 'termdebugger': 'gdb'}
+if exists(':Termdebug')
+  let g:termdebug_config = {'wide': 1, 'termdebugger': 'gdb'}
+endif
 
-" GDB 调试快捷键
-nnoremap <silent> <leader>db :Break<CR>       " 断点
-nnoremap <silent> <leader>dc :Continue<CR>    " 继续
-nnoremap <silent> <leader>do :Next<CR>        " 单步跳过（termdebug 命令为 :Next）
-nnoremap <silent> <leader>di :Step<CR>        " 单步进入
-nnoremap <silent> <leader>df :Finish<CR>      " 跳出函数
-nnoremap <silent> <leader>ds :Stop<CR>        " 停止调试
-nnoremap <silent> <leader>de :Evaluate<CR>    " 查看变量
+" 启动调试前把缺失依赖说清楚
+function! s:StartDebug(prog) abort
+  if !exists(':Termdebug')
+    echohl ErrorMsg
+    echom 'Termdebug 不可用：需要 Vim 9 +terminal'; echom 'Arch 用 vim 包；Termux 用 pkg install vim'
+    echohl None
+    return
+  endif
+  if !executable('gdb')
+    echohl ErrorMsg
+    echom '缺少 gdb。Arch: sudo pacman -S gdb | Termux: pkg install gdb'
+    echohl None
+    return
+  endif
+  if !filereadable(a:prog)
+    echohl ErrorMsg
+    echom '找不到 ' . a:prog . '，先按 Space m 编译'
+    echohl None
+    return
+  endif
+  execute 'Termdebug ' . fnameescape(a:prog)
+endfunction
 
-" 备用 F 键映射
+" GDB 调试快捷键（全部 2 键；F 键为 1 键备用）
+" 未启动 Termdebug 时静默忽略，避免 E492
+nnoremap <silent> <leader>d  :call <SID>MakeAndDebug()<CR>   " 编译 + 调试
+nnoremap <silent> <leader>D  :call <SID>StartDebug('./build/app')<CR> " 不编译，直接调试
+nnoremap <silent> <leader>p  :silent! Break<CR>               " 断点 (point)
+nnoremap <silent> <leader>g  :silent! Continue<CR>            " 继续 (go)
+nnoremap <silent> <leader>n  :silent! Next<CR>                " 单步跳过
+nnoremap <silent> <leader>i  :silent! Step<CR>                " 单步进入 (into)
+nnoremap <silent> <leader>o  :silent! Finish<CR>              " 跳出 (out)
+nnoremap <silent> <leader>s  :silent! Stop<CR>                " 停止
+nnoremap <silent> <leader>v  :silent! Evaluate<CR>            " 查看变量 (view)
+
+" 备用 F 键映射（1 键，F8 为断点开关）
+nnoremap <F8>   :silent! ToggleBreak<CR>
 nnoremap <F9>   :silent! Break<CR>
 nnoremap <F5>   :silent! Continue<CR>
 nnoremap <F10>  :silent! Next<CR>
@@ -247,27 +293,62 @@ nnoremap <S-F5> :silent! Stop<CR>
 
 " 一键编译并调试（编译成功才启动 GDB）
 function! s:MakeAndDebug() abort
+  if !executable('make')
+    echohl ErrorMsg
+    echom '缺少 make。Arch: sudo pacman -S make | Termux: pkg install make'
+    echohl None
+    return
+  endif
   make
   if v:shell_error != 0
     if !empty(getqflist())
       copen
     endif
-    echo "❌ 编译失败，请先修复错误！"
+    echohl ErrorMsg
+    echom '❌ 编译失败，请先修复错误！'
+    echohl None
     return
   endif
-  if exists(':Termdebug')
-    Termdebug ./build/app
-  else
-    echo "termdebug 未加载（检查 packadd）"
-  endif
+  call s:StartDebug('./build/app')
 endfunction
-nnoremap <silent> <leader>dd :call <SID>MakeAndDebug()<CR>
 
-" 确保加载 Vim 内置的 man.vim 插件
-runtime! ftplugin/man.vim
+" ---------- Markdown：语法、折叠、vsp 预览 ----------
+function! s:MdPreview() abort
+  if &filetype !=# 'markdown'
+    echohl WarningMsg
+    echom 'MdPreview: 当前不是 markdown 文件'
+    echohl None
+    return
+  endif
+  let l:src = win_getid()
+  execute 'vertical rightbelow split ' . fnameescape(expand('%:p'))
+  " 右侧：近似渲染（隐藏 ** # 等标记），同步滚动
+  setlocal wrap linebreak conceallevel=2 concealcursor=nc
+  setlocal foldlevel=99 nonumber signcolumn=no
+  setlocal scrollbind
+  " 左侧：保留源码，方便编辑
+  call win_gotoid(l:src)
+  setlocal wrap linebreak conceallevel=0 concealcursor=nc
+  setlocal scrollbind
+  wincmd p
+endfunction
+command! MdPreview call <SID>MdPreview()
+nnoremap <silent> <leader>mp :MdPreview<CR>
 
-" 按 K 键，在垂直分屏中打开 man 3 手册
-autocmd FileType c,cpp nnoremap <buffer> <silent> K :vertical Man 3 <C-R>=expand("<cword>")<CR><CR>
+" ======================================================
+" ---------- man.vim ----------
+" ======================================================
+if filereadable($VIMRUNTIME . '/ftplugin/man.vim')
+  runtime! ftplugin/man.vim
+endif
+
+augroup vim_kiss_man
+  autocmd!
+  autocmd FileType c,cpp
+        \ if exists(':Man') && executable('man') |
+        \   nnoremap <buffer> <silent> K :vertical Man 3 <C-R>=expand("<cword>")<CR><CR> |
+        \ endif
+augroup END
 
 " ---------- 精准剪贴板策略 (KISS) ----------
 " clipboard 未设 unnamedplus，d/dd 默认进 Vim 内部寄存器，不污染系统剪贴板
@@ -296,3 +377,69 @@ if !(has('clipboard') && (has('gui_running') || !empty($DISPLAY) || !empty($WAYL
   nnoremap yy yy
   nnoremap Y y$
 endif
+
+" >>> switch-pair (python3) >>>
+if has('python3') && filereadable(expand('~/.vim/switch_pair.py'))
+  py3file ~/.vim/switch_pair.py
+  nnoremap <silent> <leader>a :py3 switch()<CR>
+endif
+" <<< switch-pair <<<
+
+" ======================================================
+" ---------- 环境自检 ----------
+" ======================================================
+function! s:Dep(name, hint) abort
+  if executable(a:name)
+    return '✔ ' . a:name
+  endif
+  return '✘ ' . a:name . '  → ' . a:hint
+endfunction
+
+function! s:VimDoctor() abort
+  let l:lines = []
+  call add(l:lines, '# Vim 环境自检')
+  call add(l:lines, '')
+  call add(l:lines, '## Vim')
+  call add(l:lines, '- 版本: ' . v:version)
+  call add(l:lines, '- +terminal=' . has('terminal')
+        \ . ' +clipboard=' . has('clipboard')
+        \ . ' +python3=' . has('python3'))
+  call add(l:lines, '- +conceal=' . has('conceal')
+        \ . ' +folding=' . has('folding')
+        \ . ' +persistent_undo=' . has('persistent_undo'))
+  call add(l:lines, '- vim-plug: ' . (s:has_plug ? '✔' : '✘ 缺少 ~/.vim/autoload/plug.vim'))
+  call add(l:lines, '- coc.nvim: ' . (s:has_coc ? '✔' : '✘ 未安装或缺少 node'))
+  call add(l:lines, '')
+  call add(l:lines, '## 外部命令')
+  call add(l:lines, '- ' . s:Dep('node', 'coc.nvim；Arch: pacman -S nodejs npm | Termux: pkg install nodejs'))
+  call add(l:lines, '- ' . s:Dep('clangd', 'LSP；Arch: pacman -S clang | Termux: pkg install clang'))
+  call add(l:lines, '- ' . s:Dep('gdb', '调试；Arch: pacman -S gdb | Termux: pkg install gdb'))
+  call add(l:lines, '- ' . s:Dep('make', '编译；Arch: pacman -S make | Termux: pkg install make'))
+  call add(l:lines, '- ' . s:Dep('gcc', 'C；Termux 通常用 clang 代替'))
+  call add(l:lines, '- ' . s:Dep('clang++', 'C++；Arch: pacman -S clang | Termux: pkg install clang'))
+  call add(l:lines, '- ' . s:Dep('cmake', 'newcpp；Arch: pacman -S cmake | Termux: pkg install cmake'))
+  call add(l:lines, '- ' . s:Dep('ninja', 'newcpp；Arch: pacman -S ninja | Termux: pkg install ninja'))
+  call add(l:lines, '- ' . s:Dep('bear', 'newc 的 compdb（可选）'))
+  call add(l:lines, '- ' . s:Dep('python3', 'switch_pair.py（可选）'))
+  call add(l:lines, '- ' . s:Dep('man', 'K 查 man 手册（可选）'))
+  call add(l:lines, '')
+  call add(l:lines, '## 安装提示')
+  call add(l:lines, 'Arch:')
+  call add(l:lines, '  sudo pacman -S --needed vim git nodejs npm clang clang-tools gdb make cmake ninja bear python')
+  call add(l:lines, 'Termux:')
+  call add(l:lines, '  pkg install vim git nodejs clang clang-tools gdb make cmake ninja python')
+  call add(l:lines, '  Termux 没有 gcc 时，C 模板会自动改用 clang。')
+  call add(l:lines, '')
+  call add(l:lines, '## 配置路径')
+  call add(l:lines, '- vimrc: ' . expand('~/.vim/vimrc'))
+  call add(l:lines, '- coc-settings: ' . expand('~/.vim/coc-settings.json'))
+  call add(l:lines, '- C 模板: ' . expand('~/.config/c-template'))
+  call add(l:lines, '- C++ 模板: ' . expand('~/.config/cpp-template'))
+
+  new
+  setlocal buftype=nofile bufhidden=wipe noswapfile
+  setlocal filetype=markdown
+  call setline(1, l:lines)
+  setlocal nomodifiable
+endfunction
+command! VimDoctor call <SID>VimDoctor()
