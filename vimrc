@@ -272,15 +272,24 @@ endfunction
 
 " GDB 调试快捷键（全部 2 键；F 键为 1 键备用）
 " 未启动 Termdebug 时静默忽略，避免 E492
-nnoremap <silent> <leader>d  :call <SID>MakeAndDebug()<CR>   " 编译 + 调试
-nnoremap <silent> <leader>D  :call <SID>StartDebug('./build/app')<CR> " 不编译，直接调试
-nnoremap <silent> <leader>p  :silent! Break<CR>               " 断点 (point)
-nnoremap <silent> <leader>g  :silent! Continue<CR>            " 继续 (go)
-nnoremap <silent> <leader>n  :silent! Next<CR>                " 单步跳过
-nnoremap <silent> <leader>i  :silent! Step<CR>                " 单步进入 (into)
-nnoremap <silent> <leader>o  :silent! Finish<CR>              " 跳出 (out)
-nnoremap <silent> <leader>s  :silent! Stop<CR>                " 停止
-nnoremap <silent> <leader>v  :silent! Evaluate<CR>            " 查看变量 (view)
+" Space d: 编译 + 调试
+nnoremap <silent> <leader>d  :call <SID>MakeAndDebug()<CR>
+" Space D: 不编译，直接调试
+nnoremap <silent> <leader>D  :call <SID>StartDebug('./build/app')<CR>
+" Space p: 断点 (point)
+nnoremap <silent> <leader>p  :silent! Break<CR>
+" Space g: 继续 (go)
+nnoremap <silent> <leader>g  :silent! Continue<CR>
+" Space n: 单步跳过
+nnoremap <silent> <leader>n  :silent! Next<CR>
+" Space i: 单步进入 (into)
+nnoremap <silent> <leader>i  :silent! Step<CR>
+" Space o: 跳出 (out)
+nnoremap <silent> <leader>o  :silent! Finish<CR>
+" Space s: 停止
+nnoremap <silent> <leader>s  :silent! Stop<CR>
+" Space v: 查看变量 (view)
+nnoremap <silent> <leader>v  :silent! Evaluate<CR>
 
 " 备用 F 键映射（1 键，F8 为断点开关）
 nnoremap <F8>   :silent! ToggleBreak<CR>
