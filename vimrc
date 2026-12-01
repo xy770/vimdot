@@ -110,7 +110,7 @@ let s:has_coc = s:has_plug
       \ && executable('node')
 
 if s:has_coc
-  let g:coc_global_extensions = ['coc-clangd']
+  let g:coc_global_extensions = ['coc-clangd', 'coc-pyright']
 
   function! CheckBackspace() abort
     let col = col('.') - 1
@@ -321,6 +321,109 @@ function! s:MakeAndDebug() abort
   call s:StartDebug('./build/app')
 endfunction
 
+" ======================================================
+" ---------- Python：运行 / pdb / ruff ----------
+" ======================================================
+function! s:PyExe() abort
+  for l:p in [getcwd() . '/.venv/bin/python', expand('%:p:h') . '/.venv/bin/python']
+    if executable(l:p)
+      return l:p
+    endif
+  endfor
+  if executable('python3')
+    return 'python3'
+  elseif executable('python')
+    return 'python'
+  endif
+  return ''
+endfunction
+
+function! s:PyRun() abort
+  let l:py = s:PyExe()
+  if empty(l:py)
+    echohl ErrorMsg
+    echom '找不到 python3。Arch: pacman -S python | Termux: pkg install python'
+    echohl None
+    return
+  endif
+  silent write
+  execute 'term ++shell ' . shellescape(l:py) . ' ' . shellescape(expand('%:p'))
+endfunction
+
+function! s:PyDebug() abort
+  let l:py = s:PyExe()
+  if empty(l:py)
+    echohl ErrorMsg
+    echom '找不到 python3。Arch: pacman -S python | Termux: pkg install python'
+    echohl None
+    return
+  endif
+  silent write
+  execute 'term ++shell ' . shellescape(l:py) . ' -m pdb ' . shellescape(expand('%:p'))
+endfunction
+
+function! s:PyRuff() abort
+  if executable('ruff')
+    return 'ruff'
+  elseif executable('uvx')
+    return 'uvx ruff'
+  endif
+  return ''
+endfunction
+
+function! s:PyFormat() abort
+  let l:ruff = s:PyRuff()
+  if empty(l:ruff)
+    echohl ErrorMsg
+    echom '需要 ruff：uv tool install ruff（或安装 uvx）'
+    echohl None
+    return
+  endif
+  silent write
+  let l:out = system(l:ruff . ' format ' . shellescape(expand('%:p')) . ' 2>&1')
+  if v:shell_error != 0
+    echohl ErrorMsg
+    echom l:out
+    echohl None
+    return
+  endif
+  silent edit!
+  echo '✔ ruff format'
+endfunction
+
+function! s:PyLint() abort
+  let l:ruff = s:PyRuff()
+  if empty(l:ruff)
+    echohl ErrorMsg
+    echom '需要 ruff：uv tool install ruff（或安装 uvx）'
+    echohl None
+    return
+  endif
+  silent write
+  let l:out = system(l:ruff . ' check --quiet --output-format concise ' . shellescape(expand('%:p')) . ' 2>&1')
+  if v:shell_error != 0
+    cexpr l:out
+    copen
+  else
+    cexpr ''
+    silent! cclose
+    echo '✔ ruff check: clean'
+  endif
+endfunction
+
+function! s:SetupPython() abort
+  " Python 文件里覆盖全局的 C/C++ 运行/调试键
+  nnoremap <buffer> <silent> <leader>r :call <SID>PyRun()<CR>
+  nnoremap <buffer> <silent> <leader>d :call <SID>PyDebug()<CR>
+  nnoremap <buffer> <silent> <leader>F :call <SID>PyFormat()<CR>
+  nnoremap <buffer> <silent> <leader>l :call <SID>PyLint()<CR>
+endfunction
+
+augroup vim_kiss_python
+  autocmd!
+  autocmd FileType python call s:SetupPython()
+augroup END
+
 " ---------- Markdown：语法、折叠、vsp 预览 ----------
 function! s:MdPreview() abort
   if &filetype !=# 'markdown'
@@ -429,7 +532,9 @@ function! s:VimDoctor() abort
   call add(l:lines, '- ' . s:Dep('cmake', 'newcpp；Arch: pacman -S cmake | Termux: pkg install cmake'))
   call add(l:lines, '- ' . s:Dep('ninja', 'newcpp；Arch: pacman -S ninja | Termux: pkg install ninja'))
   call add(l:lines, '- ' . s:Dep('bear', 'newc 的 compdb（可选）'))
-  call add(l:lines, '- ' . s:Dep('python3', 'switch_pair.py（可选）'))
+  call add(l:lines, '- ' . s:Dep('python3', 'Python 运行；Arch: pacman -S python | Termux: pkg install python'))
+  call add(l:lines, '- ' . s:Dep('uv', 'Python 项目管理；Arch: pacman -S uv | Termux: pkg install uv'))
+  call add(l:lines, '- ' . s:Dep('ruff', 'Python 格式化/lint；uv tool install ruff'))
   call add(l:lines, '- ' . s:Dep('man', 'K 查 man 手册（可选）'))
   call add(l:lines, '')
   call add(l:lines, '## 安装提示')

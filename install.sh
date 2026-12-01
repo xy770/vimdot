@@ -89,6 +89,8 @@ has cmake || missing+=("cmake")
 has ninja || missing+=("ninja")
 has bear  || missing+=("bear")
 has python3 || missing+=("python3")
+has uv || missing+=("uv")
+has ruff || missing+=("ruff")
 has man || missing+=("man")
 
 if [ "${#missing[@]}" -gt 0 ]; then
@@ -104,6 +106,11 @@ if [ "${#missing[@]}" -gt 0 ]; then
     say "Arch 安装建议："
     say "  sudo pacman -S --needed vim git nodejs npm clang clang-tools gdb make cmake ninja bear python"
   fi
+  say ""
+  say "Python 额外建议："
+  say "  uv:  Arch: sudo pacman -S uv | Termux: pkg install uv"
+  say "  ruff: uv tool install ruff"
+  say "        （coc-pyright 会随 Vim 插件安装；LSP 需要 node）"
   say ""
 fi
 

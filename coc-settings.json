@@ -6,6 +6,19 @@
     "--completion-style=detailed",
     "--experimental-modules-support"
   ],
+  "python.pythonPath": "python3",
+  "python.analysis.typeCheckingMode": "basic",
+  "python.analysis.autoImportCompletions": true,
+  "python.analysis.autoSearchPaths": true,
+  "python.analysis.diagnosticMode": "openFilesOnly",
+  "python.analysis.exclude": [
+    "**/.venv/**",
+    "**/__pycache__/**",
+    "**/.git/**"
+  ],
+  "python.linting.enabled": true,
+  "python.linting.ruffEnabled": true,
+  "python.formatting.provider": "ruff",
   "suggest.autoTrigger": "always",
   "diagnostic.checkCurrentLine": true
 }

@@ -111,3 +111,28 @@ newcpp() {
     fi
     echo "  <leader>m 编译 | <leader>r 运行 | <leader>d 调试 | <leader>a 头源/模块互跳"
 }
+
+# 创建 Python 项目（uv）
+newpy() {
+    local name="$1"
+    if [[ -z "$name" ]]; then
+        echo "用法: newpy 项目名"
+        return 1
+    fi
+    if [[ -e "$name" ]]; then
+        echo "目录已存在: $name"
+        return 1
+    fi
+    if ! command -v uv >/dev/null 2>&1; then
+        echo "✘ newpy 需要 uv"
+        echo "  Arch:   sudo pacman -S uv"
+        echo "  Termux: pkg install uv   # 若仓库没有，可用 pip install uv"
+        return 1
+    fi
+    uv init --app --no-package --vcs git "$name" || return 1
+    cd "$name" || return 1
+    uv venv >/dev/null 2>&1 || true
+    echo "✔ Python 项目就绪: $(pwd)"
+    echo "  uv add <包> | uv run python main.py"
+    echo "  Space r 运行 | Space d pdb | Space F 格式化 | Space l lint"
+}
