@@ -21,6 +21,7 @@ import curses
 import gzip
 import hashlib
 import html
+import io
 import json
 import os
 import re
@@ -386,6 +387,91 @@ def open_in_vim(client: Client, pid: int) -> None:
 # ------------------------------------------------------------
 # Captcha display
 # ------------------------------------------------------------
+KITTY_ID = 1001
+
+
+def _kitty_supported() -> bool:
+    if os.environ.get("TMUX"):
+        return False
+    term = os.environ.get("TERM", "").lower()
+    prog = os.environ.get("TERM_PROGRAM", "").lower()
+    return bool(
+        os.environ.get("KITTY_WINDOW_ID")
+        or "kitty" in term
+        or prog in ("wezterm", "ghostty")
+    )
+
+
+def _iterm_supported() -> bool:
+    prog = os.environ.get("TERM_PROGRAM", "")
+    return prog in ("iTerm.app", "WezTerm") or os.environ.get("LC_TERMINAL") == "iTerm2"
+
+
+def _load_png(path: Path) -> bytes | None:
+    """GIF -> PNG，优先用当前 Python 的 Pillow，否则借系统 Python。"""
+    try:
+        from PIL import Image
+
+        im = Image.open(path)
+        im.seek(0)
+        im = im.convert("RGBA")
+        buf = io.BytesIO()
+        im.save(buf, format="PNG")
+        return buf.getvalue()
+    except Exception:
+        pass
+    for py in (sys.executable, "/usr/bin/python3"):
+        if not os.path.exists(py):
+            continue
+        try:
+            r = subprocess.run(
+                [py, str(Path(__file__).resolve()), "_png", str(path)],
+                capture_output=True,
+            )
+            if r.returncode == 0 and r.stdout:
+                return r.stdout
+        except Exception:
+            pass
+    return None
+
+
+def _kitty_show(png: bytes, cols: int = 40, rows: int = 10) -> None:
+    b64 = base64.b64encode(png).decode()
+    chunks = [b64[i : i + 4096] for i in range(0, len(b64), 4096)]
+    for i, chunk in enumerate(chunks):
+        more = 1 if i < len(chunks) - 1 else 0
+        if i == 0:
+            params = (
+                f"f=100,a=T,t=d,c={cols},r={rows},"
+                f"i={KITTY_ID},q=2,m={more}"
+            )
+        else:
+            params = f"m={more}"
+        sys.stdout.write(f"\x1b_G{params};{chunk}\x1b\\")
+    sys.stdout.write("\n" * (rows + 1))
+    sys.stdout.flush()
+
+
+def _kitty_clear() -> None:
+    sys.stdout.write(f"\x1b_Ga=d,d=i,i={KITTY_ID},q=2\x1b\\")
+    sys.stdout.flush()
+
+
+def _iterm_show(png: bytes, cols: int = 40, rows: int = 10) -> None:
+    b64 = base64.b64encode(png).decode()
+    sys.stdout.write(
+        f"\x1b]1337;File=inline=1;width={cols};height={rows};"
+        f"preserveAspectRatio=1:{b64}\x07\n"
+    )
+    sys.stdout.write("\n" * (rows + 1))
+    sys.stdout.flush()
+
+
+def clear_captcha() -> None:
+    if _kitty_supported():
+        _kitty_clear()
+
+
 def render_captcha_ansi(path: Path, width: int = 72) -> bool:
     """用 ANSI 真彩色半块字符在终端里画验证码。"""
     try:
@@ -425,38 +511,20 @@ def render_captcha_ansi(path: Path, width: int = 72) -> bool:
 def show_captcha(path: Path) -> None:
     print(f"验证码图片：{path}")
 
-    # 1. chafa：支持 kitty/sixel/iterm2/ANSI，最省心
-    if shutil.which("chafa"):
-        try:
-            subprocess.run(
-                ["chafa", "--format=symbols", "--size=72x22", str(path)],
-                check=False,
-            )
+    # 1. kitty / WezTerm / Ghostty：真正的终端图形协议
+    if _kitty_supported() or _iterm_supported():
+        png = _load_png(path)
+        if png:
+            if _kitty_supported():
+                _kitty_show(png)
+            else:
+                _iterm_show(png)
             return
-        except Exception:
-            pass
 
-    # 2. 当前 Python 有 Pillow：直接画 ANSI 半块
-    if render_captcha_ansi(path):
-        return
-
-    # 3. 当前是 venv 没 Pillow，但系统 Python 有
-    sys_py = "/usr/bin/python3"
-    if sys_py != sys.executable and os.path.exists(sys_py):
-        try:
-            rc = subprocess.run(
-                [sys_py, str(Path(__file__).resolve()), "_captcha", str(path)],
-                check=False,
-            )
-            if rc.returncode == 0:
-                return
-        except Exception:
-            pass
-
-    # 4. timg / viu / kitty
+    # 2. timg / viu：它们会自动选择 kitty/sixel/iterm2
     for cmd in (
-        ["timg", "-g", "72x22", str(path)],
-        ["viu", "-w", "72", "-h", "22", str(path)],
+        ["timg", "-g", "40x10", str(path)],
+        ["viu", "-w", "40", "-h", "10", str(path)],
     ):
         if shutil.which(cmd[0]):
             try:
@@ -464,19 +532,19 @@ def show_captcha(path: Path) -> None:
                 return
             except Exception:
                 pass
-    if os.environ.get("KITTY_WINDOW_ID") and shutil.which("kitty"):
+
+    # 3. chafa
+    if shutil.which("chafa"):
         try:
-            subprocess.run(["kitty", "+kitten", "icat", str(path)], check=False)
+            subprocess.run(
+                ["chafa", "--format=symbols", "--size=40x12", str(path)],
+                check=False,
+            )
             return
         except Exception:
             pass
 
-    # 5. 纯文本回退
-    if shutil.which("img2txt"):
-        subprocess.run(["img2txt", "-W", "72", "-H", "28", "-d", "none", "-f", "ansi", str(path)])
-        return
-
-    # 6. 图形查看器
+    # 4. 图形查看器（清楚，但会弹窗）
     for cmd in ("imv", "xdg-open"):
         if shutil.which(cmd):
             try:
@@ -489,6 +557,24 @@ def show_captcha(path: Path) -> None:
                 return
             except Exception:
                 pass
+
+    # 5. 最后才是纯文本回退
+    sys_py = "/usr/bin/python3"
+    if sys_py != sys.executable and os.path.exists(sys_py):
+        try:
+            rc = subprocess.run(
+                [sys_py, str(Path(__file__).resolve()), "_captcha", str(path)],
+                check=False,
+            )
+            if rc.returncode == 0:
+                return
+        except Exception:
+            pass
+    if render_captcha_ansi(path):
+        return
+    if shutil.which("img2txt"):
+        subprocess.run(["img2txt", "-W", "72", "-H", "28", "-d", "none", "-f", "ansi", str(path)])
+        return
 
     print("没有终端图片工具；请手动打开上面的图片文件。")
 
@@ -529,7 +615,10 @@ def submit_file(client: Client, file: Path, encoded: bool = False) -> None:
         captcha = CACHE / "vcode.gif"
         captcha.write_bytes(raw)
         show_captcha(captcha)
-        code = input("验证码（直接回车重试，Ctrl-C 取消）: ").strip()
+        try:
+            code = input("验证码（直接回车重试，Ctrl-C 取消）: ").strip()
+        finally:
+            clear_captcha()
         if not code:
             continue
 
@@ -1115,6 +1204,9 @@ def main() -> int:
     p_cap = sub.add_parser("_captcha", help=argparse.SUPPRESS)
     p_cap.add_argument("path")
 
+    p_png = sub.add_parser("_png", help=argparse.SUPPRESS)
+    p_png.add_argument("path")
+
     args = parser.parse_args()
     client = Client()
     CACHE.mkdir(parents=True, exist_ok=True)
@@ -1165,6 +1257,16 @@ def main() -> int:
             print("✔ 题目缓存已清理")
         elif args.cmd == "_captcha":
             return 0 if render_captcha_ansi(Path(args.path)) else 1
+        elif args.cmd == "_png":
+            from PIL import Image
+
+            im = Image.open(args.path)
+            im.seek(0)
+            im = im.convert("RGBA")
+            buf = io.BytesIO()
+            im.save(buf, format="PNG")
+            sys.stdout.buffer.write(buf.getvalue())
+            return 0
         else:
             parser.print_help()
     except KeyboardInterrupt:

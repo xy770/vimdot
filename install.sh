@@ -91,9 +91,6 @@ has bear  || missing+=("bear")
 has python3 || missing+=("python3")
 has uv || missing+=("uv")
 has ruff || missing+=("ruff")
-has chafa || missing+=("chafa")
-has img2txt || missing+=("img2txt")
-has imv || has xdg-open || missing+=("imv/xdg-open")
 has man || missing+=("man")
 
 if [ "${#missing[@]}" -gt 0 ]; then
@@ -102,18 +99,21 @@ if [ "${#missing[@]}" -gt 0 ]; then
   say ""
   if is_termux; then
     say "Termux 安装建议："
-    say "  pkg install vim git nodejs clang gdb make cmake ninja python chafa"
+    say "  pkg install vim git nodejs clang gdb make cmake ninja python"
     say "  说明：Termux 通常没有 gcc，C 模板会自动改用 clang；"
     say "        bear 在 Termux 上可能不可用，C 项目只是少了 compile_commands.json。"
   else
     say "Arch 安装建议："
-    say "  sudo pacman -S --needed vim git nodejs npm clang clang-tools gdb make cmake ninja bear python chafa"
+    say "  sudo pacman -S --needed vim git nodejs npm clang clang-tools gdb make cmake ninja bear python"
   fi
   say ""
   say "Python 额外建议："
   say "  uv:  Arch: sudo pacman -S uv | Termux: pkg install uv"
   say "  ruff: uv tool install ruff"
   say "        （coc-pyright 会随 Vim 插件安装；LSP 需要 node）"
+  say ""
+  say "终端验证码：kitty/WezTerm/Ghostty 直接走图形协议；"
+  say "            其他终端可选装 chafa / timg / viu。"
   say ""
 fi
 

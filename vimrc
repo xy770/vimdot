@@ -419,7 +419,7 @@ function! s:PojSubmit() abort
     echohl None
     return
   endif
-  execute 'term ++shell ' . shellescape(l:poj) . ' submit ' . shellescape(expand('%:p'))
+  execute '! ' . shellescape(l:poj) . ' submit ' . shellescape(expand('%:p'))
 endfunction
 
 function! s:SetupPython() abort
@@ -547,7 +547,7 @@ function! s:VimDoctor() abort
   call add(l:lines, '- ' . s:Dep('python3', 'Python 运行；Arch: pacman -S python | Termux: pkg install python'))
   call add(l:lines, '- ' . s:Dep('uv', 'Python 项目管理；Arch: pacman -S uv | Termux: pkg install uv'))
   call add(l:lines, '- ' . s:Dep('ruff', 'Python 格式化/lint；uv tool install ruff'))
-  call add(l:lines, '- ' . s:Dep('chafa', '终端验证码（推荐，可选）'))
+  call add(l:lines, '- ' . s:Dep('chafa', '终端验证码回退（可选）'))
   call add(l:lines, '- ' . s:Dep('img2txt', '终端图片回退（可选）'))
   call add(l:lines, '- ' . s:Dep('imv', '图形验证码查看（可选）'))
   call add(l:lines, '- ' . s:Dep('man', 'K 查 man 手册（可选）'))
