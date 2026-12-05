@@ -411,12 +411,24 @@ function! s:PyLint() abort
   endif
 endfunction
 
+function! s:OjSubmit() abort
+  let l:oj = expand('~/Documents/Python/python_oj/oj.py')
+  if !filereadable(l:oj)
+    echohl ErrorMsg
+    echom '找不到 oj.py：' . l:oj
+    echohl None
+    return
+  endif
+  execute 'term ++shell ' . shellescape(l:oj) . ' submit ' . shellescape(expand('%:p'))
+endfunction
+
 function! s:SetupPython() abort
   " Python 文件里覆盖全局的 C/C++ 运行/调试键
   nnoremap <buffer> <silent> <leader>r :call <SID>PyRun()<CR>
   nnoremap <buffer> <silent> <leader>d :call <SID>PyDebug()<CR>
   nnoremap <buffer> <silent> <leader>F :call <SID>PyFormat()<CR>
   nnoremap <buffer> <silent> <leader>l :call <SID>PyLint()<CR>
+  nnoremap <buffer> <silent> <leader>u :call <SID>OjSubmit()<CR>
 endfunction
 
 augroup vim_kiss_python

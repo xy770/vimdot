@@ -136,3 +136,13 @@ newpy() {
     echo "  uv add <包> | uv run python main.py"
     echo "  Space r 运行 | Space d pdb | Space F 格式化 | Space l lint"
 }
+
+# Xidian Python OJ TUI
+oj() {
+    local script="$HOME/Documents/Python/python_oj/oj.py"
+    if [[ ! -x "$script" ]]; then
+        echo "✘ 找不到可执行文件: $script"
+        return 1
+    fi
+    "$script" "$@"
+}
