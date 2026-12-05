@@ -41,14 +41,14 @@ git pull
 ### Arch
 
 ```bash
-sudo pacman -S --needed vim git nodejs npm clang clang-tools gdb make cmake ninja bear python uv fzf chafa
+sudo pacman -S --needed vim git nodejs npm clang clang-tools gdb make cmake ninja bear python uv chafa
 uv tool install ruff
 ```
 
 ### Termux
 
 ```bash
-pkg install vim git nodejs clang gdb make cmake ninja python uv fzf chafa
+pkg install vim git nodejs clang gdb make cmake ninja python uv chafa
 uv tool install ruff
 ```
 
@@ -76,7 +76,7 @@ Termux 通常没有 `gcc`，C 模板会自动使用 `clang`。
 ## Python OJ
 
 ```bash
-poj            # fzf TUI
+poj            # curses TUI
 poj login      # 登录
 poj status     # 最近提交
 ```

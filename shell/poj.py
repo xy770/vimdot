@@ -4,7 +4,7 @@ Xidian Python OJ 的极简 TUI / Vim 工作流。
 
 它只做这些事：
   - 登录 OJ
-  - 用 fzf 浏览题目
+  - 用 curses 浏览题目（Vim 风格模式）
   - 把题目描述和 main.py 放进项目目录，用 Vim 打开
   - 运行你自己的代码
   - 显示验证码，手动输入后提交你自己的代码
@@ -17,17 +17,18 @@ from __future__ import annotations
 
 import argparse
 import base64
+import curses
 import gzip
 import hashlib
 import html
 import json
 import os
 import re
-import shlex
 import shutil
 import subprocess
 import sys
 import time
+import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -634,53 +635,455 @@ def show_latest_result(client: Client, user: str, pid: int) -> None:
 # ------------------------------------------------------------
 # TUI
 # ------------------------------------------------------------
+def _dw(s: str) -> int:
+    return sum(2 if unicodedata.east_asian_width(ch) in ("W", "F") else 1 for ch in s)
+
+
+def _curs_set(n: int) -> None:
+    try:
+        curses.curs_set(n)
+    except curses.error:
+        pass
+
+
+def _fit(s: str, width: int) -> str:
+    if width <= 0:
+        return ""
+    out = []
+    used = 0
+    for ch in s:
+        w = 2 if unicodedata.east_asian_width(ch) in ("W", "F") else 1
+        if used + w > width:
+            break
+        out.append(ch)
+        used += w
+    return "".join(out) + " " * max(0, width - used)
+
+
+class PojTUI:
+    """一个很小的、Vim 风格的 curses 题目列表。"""
+
+    def __init__(self, client: Client, problems: list[dict]) -> None:
+        self.client = client
+        self.all = problems
+        self.filter = ""
+        self.mode = "NORMAL"
+        self.idx = 0
+        self.top = 0
+        self.visual_start = None
+        self.message = ""
+        self.input = ""
+        self.prev_filter = ""
+        self.running = True
+        self.user = cached_user()
+
+    def visible(self) -> list[dict]:
+        q = self.filter.casefold()
+        if not q:
+            return self.all
+        return [
+            p
+            for p in self.all
+            if q in str(p["id"]) or q in p["title"].casefold()
+        ]
+
+    def draw(self, stdscr) -> None:
+        h, w = stdscr.getmaxyx()
+        vis = self.visible()
+        if vis:
+            self.idx = max(0, min(self.idx, len(vis) - 1))
+        else:
+            self.idx = 0
+        stdscr.erase()
+
+        user = self.user or "未登录"
+        head = f" poj  {user}  {len(vis)}/{len(self.all)} "
+        stdscr.addstr(0, 0, _fit(head, w - 1), curses.A_REVERSE)
+
+        list_h = max(1, h - 3)
+        if self.idx < self.top:
+            self.top = self.idx
+        if self.idx >= self.top + list_h:
+            self.top = self.idx - list_h + 1
+        self.top = max(0, min(self.top, max(0, len(vis) - list_h)))
+
+        a = b = -1
+        if self.visual_start is not None:
+            a, b = sorted((self.visual_start, self.idx))
+
+        for row in range(list_h):
+            i = self.top + row
+            if i >= len(vis):
+                break
+            p = vis[i]
+            mark = "✓" if p["accepted"] else " "
+            line = f"{p['id']:>5}  {mark}  {p['title']}"
+            attr = curses.A_NORMAL
+            if self.visual_start is not None and a <= i <= b:
+                attr |= curses.A_REVERSE
+            if i == self.idx:
+                attr |= curses.A_STANDOUT
+            stdscr.addstr(1 + row, 0, _fit(line, w - 1), attr)
+
+        mode = f"-- {self.mode} --"
+        extra = ""
+        if self.mode == "VISUAL" and self.visual_start is not None:
+            extra = f"  {abs(self.idx - self.visual_start) + 1} selected"
+        filt = f"  /{self.filter}" if self.filter else ""
+        if self.mode == "INSERT":
+            hint = "输入过滤  Enter 应用  Esc 取消"
+        elif self.mode == "VISUAL":
+            hint = "j/k 扩展  Enter 打开选中  d 批量准备  Esc 取消"
+        elif self.mode == "COMMAND":
+            hint = "Enter 执行  Esc 取消  :q 退出  :help 帮助"
+        else:
+            hint = "j/k 移动  / 搜索  Enter 打开  s 提交  v 可视  : 命令  q 退出"
+        status = f"{mode}{extra}{filt}  {hint}"
+        stdscr.addstr(h - 2, 0, _fit(status, w - 1), curses.A_REVERSE)
+
+        if self.mode in ("INSERT", "COMMAND"):
+            prompt = "/" if self.mode == "INSERT" else ":"
+            line = prompt + self.input
+            stdscr.addstr(h - 1, 0, _fit(line, w - 1))
+            _curs_set(1)
+            stdscr.move(h - 1, min(_dw(line), w - 2))
+        else:
+            stdscr.addstr(h - 1, 0, _fit(self.message, w - 1))
+            _curs_set(0)
+        stdscr.refresh()
+
+    def suspend(self) -> None:
+        curses.def_prog_mode()
+        curses.endwin()
+
+    def resume(self, stdscr) -> None:
+        curses.reset_prog_mode()
+        stdscr.refresh()
+
+    def external(self, stdscr, func) -> None:
+        self.suspend()
+        try:
+            func()
+        finally:
+            self.resume(stdscr)
+
+    def open(self, stdscr, pid: int) -> None:
+        def action():
+            d = ensure_project(self.client, pid)
+            vim = os.environ.get("EDITOR") or shutil.which("vim") or "vim"
+            print(f"打开 {d}")
+            subprocess.run([vim, "-O", "main.py", "problem.md"], cwd=d)
+
+        self.external(stdscr, action)
+        self.message = f"已返回：{pid}"
+
+    def open_many(self, stdscr, start: int, end: int) -> None:
+        vis = self.visible()
+        a, b = sorted((start, end))
+        a = max(0, a)
+        b = min(len(vis) - 1, b)
+        for i in range(a, b + 1):
+            self.open(stdscr, vis[i]["id"])
+        self.message = f"已打开 {b - a + 1} 题"
+
+    def submit(self, stdscr, pid: int) -> None:
+        def action():
+            d = ensure_project(self.client, pid)
+            main_py = d / "main.py"
+            try:
+                if "写你自己的代码" in main_py.read_text(encoding="utf-8"):
+                    print("还没有代码，先打开 Vim 写。")
+                    vim = os.environ.get("EDITOR") or shutil.which("vim") or "vim"
+                    subprocess.run([vim, "-O", "main.py", "problem.md"], cwd=d)
+                    return
+            except FileNotFoundError:
+                pass
+            try:
+                submit_file(self.client, main_py)
+            except Exception as e:
+                print(f"✘ {e}")
+            input("\n按回车返回 poj...")
+
+        self.external(stdscr, action)
+        self.message = f"提交完成：{pid}"
+
+    def login(self, stdscr) -> None:
+        def action():
+            try:
+                ensure_login(self.client, force=True)
+            except Exception as e:
+                print(f"✘ {e}")
+            input("\n按回车返回 poj...")
+
+        self.external(stdscr, action)
+        self.user = cached_user()
+        self.message = "登录状态已更新"
+
+    def logout(self, stdscr) -> None:
+        for f in (COOKIE_FILE, USER_FILE):
+            try:
+                f.unlink()
+            except FileNotFoundError:
+                pass
+        self.user = ""
+        self.message = "已退出登录"
+
+    def refresh(self, stdscr) -> None:
+        self.message = "刷新中..."
+        self.draw(stdscr)
+        try:
+            self.all = load_problems(self.client, refresh=True)
+            self.message = f"已刷新：{len(self.all)} 题"
+        except Exception as e:
+            self.message = f"刷新失败：{e}"
+        self.idx = 0
+        self.top = 0
+
+    def materialize(self, stdscr, start: int, end: int) -> None:
+        vis = self.visible()
+        a, b = sorted((start, end))
+        a = max(0, a)
+        b = min(len(vis) - 1, b)
+
+        def action():
+            for i in range(a, b + 1):
+                p = vis[i]
+                try:
+                    d = ensure_project(self.client, p["id"])
+                    print(f"✔ {p['id']} {d}")
+                except Exception as e:
+                    print(f"✘ {p['id']} {e}")
+            input("\n按回车返回 poj...")
+
+        self.external(stdscr, action)
+        self.message = f"已准备 {b - a + 1} 题"
+
+    def help(self, stdscr) -> None:
+        h, w = stdscr.getmaxyx()
+        lines = [
+            "poj — Vim 风格按键",
+            "",
+            "NORMAL",
+            "  j/k          上下移动",
+            "  g/G          顶部/底部",
+            "  Ctrl-D/U     半页",
+            "  Ctrl-F/B     整页",
+            "  Enter / o    用 Vim 打开",
+            "  s            提交当前题",
+            "  /            搜索（进入 INSERT）",
+            "  i/a          编辑过滤（进入 INSERT）",
+            "  v            可视选择",
+            "  :            命令行（:q 退出）",
+            "  r            刷新题目",
+            "  q            退出",
+            "",
+            "INSERT",
+            "  输入过滤，Enter 应用，Esc 取消",
+            "",
+            "VISUAL",
+            "  j/k 扩展选择，Enter 依次打开选中题，d 批量准备，Esc 取消",
+            "",
+            "COMMAND",
+            "  :q / :q!     退出",
+            "  :r           刷新",
+            "  :e [id]      打开",
+            "  :s [id]      提交",
+            "  :login       登录",
+            "  :logout      退出登录",
+            "  :filter X    过滤",
+            "  :clear       清空过滤",
+        ]
+        height = min(len(lines) + 2, max(6, h))
+        width = min(max(_dw(x) for x in lines) + 4, max(20, w))
+        win = curses.newwin(height, width, 1, 1)
+        win.erase()
+        win.box()
+        for i, line in enumerate(lines[: height - 2]):
+            win.addstr(1 + i, 2, _fit(line, width - 4))
+        win.addstr(height - 1, 2, "按任意键返回")
+        win.refresh()
+        win.get_wch()
+        stdscr.refresh()
+
+    def handle_normal(self, stdscr, ch) -> None:
+        vis = self.visible()
+        step = max(1, (stdscr.getmaxyx()[0] - 3) // 2)
+        if ch in ("j", curses.KEY_DOWN):
+            self.idx += 1
+        elif ch in ("k", curses.KEY_UP):
+            self.idx -= 1
+        elif ch == "g":
+            self.idx = 0
+        elif ch == "G":
+            self.idx = max(0, len(vis) - 1)
+        elif ch == "\x04" or ch == curses.KEY_NPAGE:
+            self.idx += step
+        elif ch == "\x15":
+            self.idx -= step
+        elif ch == "\x06":
+            self.idx += step * 2
+        elif ch == "\x02":
+            self.idx -= step * 2
+        elif ch in ("\n", "\r", curses.KEY_ENTER, "o"):
+            if vis:
+                self.open(stdscr, vis[self.idx]["id"])
+        elif ch == "s":
+            if vis:
+                self.submit(stdscr, vis[self.idx]["id"])
+        elif ch == "/":
+            self.prev_filter = self.filter
+            self.filter = ""
+            self.input = ""
+            self.mode = "INSERT"
+        elif ch in ("i", "a"):
+            self.prev_filter = self.filter
+            self.input = self.filter
+            self.mode = "INSERT"
+        elif ch == "v":
+            self.mode = "VISUAL"
+            self.visual_start = self.idx
+            self.message = ""
+        elif ch == ":":
+            self.mode = "COMMAND"
+            self.input = ""
+            self.message = ""
+        elif ch == "?":
+            self.help(stdscr)
+        elif ch == "r":
+            self.refresh(stdscr)
+        elif ch == "q":
+            self.running = False
+        elif ch == "\x0c":
+            self.filter = ""
+            self.idx = 0
+        else:
+            self.message = ""
+        if vis:
+            self.idx = max(0, min(self.idx, len(vis) - 1))
+
+    def handle_insert(self, stdscr, ch) -> None:
+        if ch in ("\n", "\r", curses.KEY_ENTER):
+            self.mode = "NORMAL"
+            self.idx = 0
+        elif ch in ("\x1b",):
+            self.filter = self.prev_filter
+            self.mode = "NORMAL"
+            self.idx = 0
+        elif ch in ("\x7f", "\b", curses.KEY_BACKSPACE):
+            self.input = self.input[:-1]
+            self.filter = self.input
+        elif ch == "\x15":
+            self.input = ""
+            self.filter = ""
+        elif ch == "\x17":
+            self.input = self.input.rstrip()
+            self.input = self.input[: self.input.rfind(" ") + 1]
+            self.filter = self.input
+        elif isinstance(ch, str) and ch.isprintable():
+            self.input += ch
+            self.filter = self.input
+
+    def handle_visual(self, stdscr, ch) -> None:
+        vis = self.visible()
+        if ch in ("j", curses.KEY_DOWN):
+            self.idx += 1
+        elif ch in ("k", curses.KEY_UP):
+            self.idx -= 1
+        elif ch == "g":
+            self.idx = 0
+        elif ch == "G":
+            self.idx = max(0, len(vis) - 1)
+        elif ch in ("\n", "\r", curses.KEY_ENTER):
+            self.open_many(stdscr, self.visual_start, self.idx)
+            self.mode = "NORMAL"
+            self.visual_start = None
+        elif ch == "d":
+            self.materialize(stdscr, self.visual_start, self.idx)
+            self.mode = "NORMAL"
+            self.visual_start = None
+        elif ch in ("\x1b", "v"):
+            self.mode = "NORMAL"
+            self.visual_start = None
+        if vis:
+            self.idx = max(0, min(self.idx, len(vis) - 1))
+
+    def handle_command(self, stdscr, ch) -> None:
+        if ch in ("\n", "\r", curses.KEY_ENTER):
+            cmd = self.input.strip()
+            self.mode = "NORMAL"
+            self.input = ""
+            self.run_command(stdscr, cmd)
+        elif ch in ("\x1b",):
+            self.mode = "NORMAL"
+            self.input = ""
+        elif ch in ("\x7f", "\b", curses.KEY_BACKSPACE):
+            self.input = self.input[:-1]
+        elif ch == "\x15":
+            self.input = ""
+        elif isinstance(ch, str) and ch.isprintable():
+            self.input += ch
+
+    def run_command(self, stdscr, cmd: str) -> None:
+        vis = self.visible()
+        if cmd in ("q", "q!", "quit", "quit!"):
+            self.running = False
+        elif cmd in ("r", "refresh"):
+            self.refresh(stdscr)
+        elif cmd.startswith("e"):
+            parts = cmd.split()
+            pid = int(parts[1]) if len(parts) > 1 and parts[1].isdigit() else (vis[self.idx]["id"] if vis else None)
+            if pid:
+                self.open(stdscr, pid)
+        elif cmd.startswith("s"):
+            parts = cmd.split()
+            pid = int(parts[1]) if len(parts) > 1 and parts[1].isdigit() else (vis[self.idx]["id"] if vis else None)
+            if pid:
+                self.submit(stdscr, pid)
+        elif cmd == "login":
+            self.login(stdscr)
+        elif cmd == "logout":
+            self.logout(stdscr)
+        elif cmd.startswith("filter "):
+            self.filter = cmd[7:]
+            self.idx = 0
+        elif cmd == "clear":
+            self.filter = ""
+            self.idx = 0
+        elif cmd in ("help", "?"):
+            self.help(stdscr)
+        else:
+            self.message = f"未知命令：{cmd}"
+
+    def run(self, stdscr) -> None:
+        _curs_set(0)
+        stdscr.keypad(True)
+        try:
+            curses.start_color()
+            curses.use_default_colors()
+        except Exception:
+            pass
+        while self.running:
+            self.draw(stdscr)
+            try:
+                ch = stdscr.get_wch()
+            except curses.error:
+                continue
+            if ch == curses.KEY_RESIZE:
+                continue
+            if self.mode == "NORMAL":
+                self.handle_normal(stdscr, ch)
+            elif self.mode == "INSERT":
+                self.handle_insert(stdscr, ch)
+            elif self.mode == "VISUAL":
+                self.handle_visual(stdscr, ch)
+            elif self.mode == "COMMAND":
+                self.handle_command(stdscr, ch)
+
+
 def tui(client: Client, refresh: bool = False) -> None:
     problems = load_problems(client, refresh=refresh)
-    script = str(Path(__file__).resolve())
-    py = sys.executable
-
-    if shutil.which("fzf"):
-        lines = "\n".join(
-            f"{p['id']}\t{'✓' if p['accepted'] else ' '}\t{p['title']}" for p in problems
-        )
-        fzf_cmd = [
-            "fzf",
-            "--delimiter=\t",
-            "--with-nth=1,2,3",
-            "--reverse",
-            "--prompt=poj> ",
-            "--header=j/k 移动 | Ctrl-D/U 翻页 | 输入过滤 | Enter 打开 | Ctrl-S 提交 | Esc/Ctrl-Q 退出",
-            "--preview",
-            f"{shlex.quote(py)} {shlex.quote(script)} preview {{1}}",
-            "--preview-window=right:60%:wrap",
-            "--bind",
-            "esc:abort,ctrl-c:abort,ctrl-q:abort,ctrl-d:half-page-down,ctrl-u:half-page-up,ctrl-f:page-down,ctrl-b:page-up",
-            "--bind",
-            f"ctrl-s:execute({shlex.quote(py)} {shlex.quote(script)} submit-id {{1}})",
-        ]
-        while True:
-            proc = subprocess.run(fzf_cmd, input=lines, text=True, capture_output=True)
-            if proc.returncode != 0 or not proc.stdout.strip():
-                return
-            pid = int(proc.stdout.split("\t", 1)[0])
-            try:
-                open_in_vim(client, pid)
-            except Exception as e:
-                print(f"打开失败：{e}", file=sys.stderr)
-            # Vim 退出后重新拉取一次列表（可能刚 AC）
-            lines = "\n".join(
-                f"{p['id']}\t{'✓' if p['accepted'] else ' '}\t{p['title']}"
-                for p in load_problems(client, refresh=True)
-            )
-    else:
-        # 没有 fzf 时的极简回退
-        for p in problems:
-            print(f"{p['id']:>5}  {'✓' if p['accepted'] else ' '}  {p['title']}")
-        try:
-            pid = int(input("题号（回车退出）: ").strip())
-        except Exception:
-            return
-        open_in_vim(client, pid)
+    app = PojTUI(client, problems)
+    curses.wrapper(app.run)
 
 
 # ------------------------------------------------------------
@@ -694,7 +1097,7 @@ def main() -> int:
     p_open = sub.add_parser("open", help="用 Vim 打开题目")
     p_open.add_argument("id", type=int)
 
-    p_prev = sub.add_parser("preview", help="打印题目描述（给 fzf 用）")
+    p_prev = sub.add_parser("preview", help="打印题目描述")
     p_prev.add_argument("id", type=int)
 
     p_sub = sub.add_parser("submit", help="提交当前文件")

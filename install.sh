@@ -91,7 +91,6 @@ has bear  || missing+=("bear")
 has python3 || missing+=("python3")
 has uv || missing+=("uv")
 has ruff || missing+=("ruff")
-has fzf || missing+=("fzf")
 has chafa || missing+=("chafa")
 has img2txt || missing+=("img2txt")
 has imv || has xdg-open || missing+=("imv/xdg-open")
@@ -103,12 +102,12 @@ if [ "${#missing[@]}" -gt 0 ]; then
   say ""
   if is_termux; then
     say "Termux 安装建议："
-    say "  pkg install vim git nodejs clang gdb make cmake ninja python fzf chafa"
+    say "  pkg install vim git nodejs clang gdb make cmake ninja python chafa"
     say "  说明：Termux 通常没有 gcc，C 模板会自动改用 clang；"
     say "        bear 在 Termux 上可能不可用，C 项目只是少了 compile_commands.json。"
   else
     say "Arch 安装建议："
-    say "  sudo pacman -S --needed vim git nodejs npm clang clang-tools gdb make cmake ninja bear python fzf chafa"
+    say "  sudo pacman -S --needed vim git nodejs npm clang clang-tools gdb make cmake ninja bear python chafa"
   fi
   say ""
   say "Python 额外建议："
