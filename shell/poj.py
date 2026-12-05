@@ -36,6 +36,9 @@ import urllib.request
 from http.cookiejar import LWPCookieJar
 from pathlib import Path
 
+# 让 curses 的 Esc 不要等 1 秒才返回
+os.environ.setdefault("ESCDELAY", "50")
+
 BASE = "https://python.xidian.edu.cn"
 ROOT = Path(os.environ.get("POJ_ROOT", Path.home() / "Documents/Python/python_oj"))
 CACHE = Path(os.environ.get("POJ_CACHE", Path.home() / ".cache/poj"))
@@ -290,7 +293,6 @@ def load_problems(client: Client, refresh: bool = False) -> list[dict]:
                 return data["problems"]
         except Exception:
             pass
-    print("正在拉取题目列表...", file=sys.stderr)
     return fetch_problems(client)
 
 
@@ -1201,6 +1203,10 @@ class PojTUI:
     def run(self, stdscr) -> None:
         _curs_set(0)
         stdscr.keypad(True)
+        try:
+            curses.set_escdelay(50)
+        except Exception:
+            pass
         try:
             curses.start_color()
             curses.use_default_colors()

@@ -137,6 +137,8 @@ if s:has_coc
 
   " 重启 clangd（.clangd / compile_commands.json 改动后使用）
   nnoremap <silent> <leader>cr :CocRestart<CR>
+  " 切换内联提示（inlay hints）
+  nnoremap <silent> <leader>H :CocCommand document.toggleInlayHint<CR>
 endif
 
 " ---------- 文件查找 / 缓冲区 / 搜索 ----------

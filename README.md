@@ -93,6 +93,7 @@ Space d   pdb
 Space F   ruff format
 Space l   ruff check
 Space u   提交到 OJ（手动填验证码）
+Space H   开/关内联提示
 ```
 
 验证码优先用 kitty / iTerm2 图形协议显示，像 Yazi 一样清楚；`chafa` / ANSI 只是最后的回退。密码只用于换取 cookie，不写入磁盘。

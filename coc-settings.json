@@ -19,6 +19,8 @@
   "python.linting.enabled": true,
   "python.linting.ruffEnabled": true,
   "python.formatting.provider": "ruff",
+  "inlayHint.position": "eol",
+  "inlayHint.refreshOnInsertMode": true,
   "suggest.autoTrigger": "always",
   "diagnostic.checkCurrentLine": true
 }
