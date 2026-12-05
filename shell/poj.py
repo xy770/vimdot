@@ -40,8 +40,32 @@ from pathlib import Path
 os.environ.setdefault("ESCDELAY", "50")
 
 BASE = "https://python.xidian.edu.cn"
-ROOT = Path(os.environ.get("POJ_ROOT", Path.home() / "Documents/Python/python_oj"))
+DEFAULT_ROOT = Path.home() / "Documents/Python/python_oj"
+CONFIG_ROOT = Path(os.environ.get("POJ_CONFIG", Path.home() / ".config/poj/root"))
 CACHE = Path(os.environ.get("POJ_CACHE", Path.home() / ".cache/poj"))
+
+
+def _resolve_root() -> Path:
+    env = os.environ.get("POJ_ROOT")
+    if env:
+        return Path(env).expanduser()
+    try:
+        line = CONFIG_ROOT.read_text(encoding="utf-8").strip()
+        if line:
+            return Path(line).expanduser()
+    except Exception:
+        pass
+    return DEFAULT_ROOT
+
+
+def save_root(path: Path) -> Path:
+    path = path.expanduser().resolve()
+    CONFIG_ROOT.parent.mkdir(parents=True, exist_ok=True)
+    CONFIG_ROOT.write_text(str(path) + "\n", encoding="utf-8")
+    return path
+
+
+ROOT = _resolve_root()
 COOKIE_FILE = CACHE / "cookies.txt"
 USER_FILE = CACHE / "user.txt"
 PROBLEMS_CACHE = CACHE / "problems.json"
@@ -1240,6 +1264,7 @@ def tui(client: Client, refresh: bool = False) -> None:
 # CLI
 # ------------------------------------------------------------
 def main() -> int:
+    global ROOT
     parser = argparse.ArgumentParser(prog="poj", description="Xidian Python OJ TUI")
     parser.add_argument("--refresh", action="store_true", help="刷新题目列表")
     sub = parser.add_subparsers(dest="cmd")
@@ -1262,6 +1287,8 @@ def main() -> int:
     sub.add_parser("logout", help="删除登录 cookie")
     sub.add_parser("refresh", help="刷新题目缓存")
     sub.add_parser("sync", help="git add/commit/push 当前工作区")
+    p_root = sub.add_parser("root", help="查看/设置 poj 工作区")
+    p_root.add_argument("path", nargs="?")
 
     p_cap = sub.add_parser("_captcha", help=argparse.SUPPRESS)
     p_cap.add_argument("path")
@@ -1273,7 +1300,8 @@ def main() -> int:
     client = Client()
     CACHE.mkdir(parents=True, exist_ok=True)
     STATEMENT_CACHE.mkdir(parents=True, exist_ok=True)
-    ROOT.mkdir(parents=True, exist_ok=True)
+    if args.cmd != "root":
+        ROOT.mkdir(parents=True, exist_ok=True)
 
     try:
         if args.cmd in (None, "tui"):
@@ -1319,6 +1347,12 @@ def main() -> int:
             print("✔ 题目缓存已清理")
         elif args.cmd == "sync":
             git_auto_commit_push(None)
+        elif args.cmd == "root":
+            if args.path:
+                ROOT = save_root(Path(args.path))
+                print(f"✔ poj 工作区: {ROOT}")
+            else:
+                print(ROOT)
         elif args.cmd == "_captcha":
             return 0 if render_captcha_ansi(Path(args.path)) else 1
         elif args.cmd == "_png":

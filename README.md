@@ -61,7 +61,10 @@ Termux 通常没有 `gcc`，C 模板会自动使用 `clang`。
 ├── vimrc                 # 主配置
 ├── coc-settings.json     # clangd / pyright
 ├── install.sh            # 安装 / 更新
+├── update.sh             # git pull + install
 ├── README.md
+├── docs/
+│   └── vim-manual.md     # 手册
 ├── shell/
 │   ├── projects.zsh      # newc / newcpp / newpy / poj
 │   └── poj.py            # Xidian Python OJ TUI
@@ -80,9 +83,17 @@ poj            # curses TUI
 poj login      # 登录
 poj status     # 最近提交
 poj sync       # git add/commit/push 当前工作区
+poj root       # 查看当前题目工作区
+poj root PATH  # 切换题目工作区
 ```
 
-题目工作区：`~/Documents/Python/python_oj`（remote: `xy770/python_oj`）。  
+`install.sh` 会引导选择题目保存目录：
+
+- 目录不存在：自动 `git clone git@github.com:xy770/python_oj.git`
+- 已存在且是 git 仓库：先 `git pull --ff-only`
+- 已存在但不是 git 仓库：警告，不自动覆盖
+
+工作区路径保存在 `~/.config/poj/root`。  
 提交并 `Accepted` 后会自动 commit + push；不想自动推送用 `POJ_GIT=0`。
 
 Vim 里 Python 文件：
@@ -109,5 +120,5 @@ Space H   开/关内联提示
 ## 手册
 
 ```bash
-vim ~/Documents/Others/vim-manual.md
+vim ~/.vim/docs/vim-manual.md
 ```

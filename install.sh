@@ -127,14 +127,82 @@ if [ -f "$REPO_DIR/autoload/plug.vim" ]; then
   fi
 fi
 
-# ---------- Python OJ（poj）登录引导 ----------
+# ---------- Python OJ（poj）工作区 ----------
 POJ="$REPO_DIR/shell/poj.py"
 if [ -f "$POJ" ]; then
   say ""
-  say "Python OJ（poj）"
-  say "  命令：poj            # TUI"
-  say "        poj login      # 登录（密码只换 cookie，不保存）"
-  say "        Space u        # Vim 里提交当前 .py"
+  say "Python OJ（poj）工作区"
+  say "  用于保存每道题的 main.py / problem.md / .poj.json"
+  default_root="$HOME/Documents/Python/python_oj"
+  remote="${POJ_REMOTE:-git@github.com:xy770/python_oj.git}"
+  root="$default_root"
+
+  if [ -t 0 ] && [ -t 1 ]; then
+    printf "  保存目录 [%s]: " "$default_root"
+    read -r input_root
+    [ -n "$input_root" ] && root="$input_root"
+  fi
+
+  case "$root" in
+    "~") root="$HOME" ;;
+    "~/"*) root="$HOME/${root#\~/}" ;;
+  esac
+  case "$root" in
+    /*) ;;
+    *) root="$PWD/$root" ;;
+  esac
+
+  if [ -d "$root/.git" ]; then
+    if has git; then
+      current_remote="$(git -C "$root" remote get-url origin 2>/dev/null || true)"
+      if [ -z "$current_remote" ]; then
+        git -C "$root" remote add origin "$remote" || true
+      elif [ "$current_remote" != "$remote" ]; then
+        warn "origin 是 $current_remote，不是 $remote；保留原 remote"
+      fi
+      say "  git pull $root"
+      if ! git -C "$root" pull --ff-only; then
+        if ! git -C "$root" pull --ff-only origin main; then
+          warn "git pull 失败；请先处理 $root 的本地改动/分支"
+        fi
+      fi
+    else
+      warn "没有 git，无法 pull $root"
+    fi
+  elif [ -d "$root" ] && [ -z "$(ls -A "$root" 2>/dev/null)" ]; then
+    rmdir "$root" 2>/dev/null || true
+    if has git; then
+      mkdir -p "$(dirname "$root")"
+      say "  git clone $remote -> $root"
+      git clone "$remote" "$root" || warn "clone 失败；之后可手动 clone 到 $root"
+    else
+      warn "没有 git，无法自动 clone 到 $root"
+    fi
+  elif [ -d "$root" ]; then
+    warn "$root 已存在但不是 git 仓库；不会自动 clone"
+    if [ -t 0 ] && [ -t 1 ]; then
+      printf "  仍然使用这个目录？[y/N] "
+      read -r ans
+      case "$ans" in
+        y|Y) ;;
+        *) warn "已保留原目录；poj 仍会使用 $root（没有自动 git push）" ;;
+      esac
+    fi
+  else
+    if has git; then
+      mkdir -p "$(dirname "$root")"
+      say "  git clone $remote -> $root"
+      git clone "$remote" "$root" || warn "clone 失败；之后可手动 clone 到 $root"
+    else
+      warn "没有 git，无法自动 clone 到 $root"
+    fi
+  fi
+
+  mkdir -p "$HOME/.config/poj"
+  printf '%s\n' "$root" > "$HOME/.config/poj/root"
+  say "  ✔ poj 工作区: $root"
+
+  # 登录引导
   if [ -f "$HOME/.cache/poj/user.txt" ]; then
     say "  已检测到 OJ 用户：$(cat "$HOME/.cache/poj/user.txt")"
   elif [ -t 0 ] && [ -t 1 ] && has python3; then
@@ -155,4 +223,4 @@ fi
 
 say ""
 say "✔ 安装完成。打开 Vim 后运行 :VimDoctor 查看完整自检。"
-say "  手册：~/Documents/Others/vim-manual.md"
+say "  手册：~/.vim/docs/vim-manual.md"
