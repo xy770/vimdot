@@ -660,7 +660,9 @@ def submit_file(client: Client, file: Path, encoded: bool = False) -> None:
                 pass
         if "status.php" in final:
             print("✔ 提交成功，等待评测...")
-            show_latest_result(client, user, pid)
+            result = show_latest_result(client, user, pid)
+            if result == "Accepted":
+                git_auto_commit_push(pid, str(meta.get("title", "")), result)
             return
 
         text = html_to_text(raw.decode("utf-8", "ignore"))
@@ -689,13 +691,13 @@ def parse_status_rows(page: str) -> list[dict]:
     return rows
 
 
-def show_latest_result(client: Client, user: str, pid: int) -> None:
+def show_latest_result(client: Client, user: str, pid: int) -> str | None:
     _, raw = client.get(f"/status.php?user_id={urllib.parse.quote(user)}")
     rows = parse_status_rows(raw.decode("utf-8", "ignore"))
     row = next((r for r in rows if r["problem"] == str(pid)), None)
     if not row:
         print(f"打开状态页查看：{BASE}/status.php?user_id={user}")
-        return
+        return None
 
     sid = row["sid"]
     print(f"RunID {sid}  {row['result']}")
@@ -716,9 +718,62 @@ def show_latest_result(client: Client, user: str, pid: int) -> None:
             print()
             if code != 4:
                 print(f"详情：{BASE}/reinfo.php?sid={sid}")
-            return
+            return name
         time.sleep(1)
     print(f"\n还在评测，打开：{BASE}/status.php?user_id={user}")
+    return None
+
+
+def git_auto_commit_push(pid: int | None = None, title: str = "", result: str = "sync") -> None:
+    """Accepted 后自动 git add/commit/push；失败只警告，不影响评测结果。"""
+    if os.environ.get("POJ_GIT", "1") == "0":
+        return
+    if not (ROOT / ".git").exists():
+        return
+
+    def run(*args: str, timeout: int = 60):
+        return subprocess.run(
+            ["git", "-C", str(ROOT), *args],
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+        )
+
+    try:
+        added = run("add", "-A")
+        if added.returncode != 0:
+            print(f"⚠ git add 失败：{added.stderr.strip()}")
+            return
+
+        status = run("status", "--porcelain")
+        if status.returncode != 0:
+            print(f"⚠ git status 失败：{status.stderr.strip()}")
+            return
+
+        if not status.stdout.strip():
+            pushed = run("push", "-u", "origin", "HEAD")
+            if pushed.returncode == 0:
+                print("✔ git 已同步（没有新改动）")
+            else:
+                print(f"⚠ git push 失败：{pushed.stderr.strip()}")
+            return
+
+        msg = f"poj: {pid} {title} {result}".strip() if pid else "poj: sync"
+        committed = run("commit", "-m", msg)
+        if committed.returncode != 0:
+            print(f"⚠ git commit 失败：{committed.stderr.strip() or committed.stdout.strip()}")
+            return
+
+        pushed = run("push", "-u", "origin", "HEAD")
+        if pushed.returncode != 0:
+            print(f"⚠ git push 失败：{pushed.stderr.strip()}")
+            print("  稍后可运行：poj sync")
+            return
+        print(f"✔ 已自动提交并推送：{msg}")
+    except subprocess.TimeoutExpired:
+        print("⚠ git 操作超时；稍后可运行 poj sync")
+    except Exception as e:
+        print(f"⚠ git 操作失败：{e}")
 
 
 # ------------------------------------------------------------
@@ -1200,6 +1255,7 @@ def main() -> int:
     sub.add_parser("login", help="重新登录")
     sub.add_parser("logout", help="删除登录 cookie")
     sub.add_parser("refresh", help="刷新题目缓存")
+    sub.add_parser("sync", help="git add/commit/push 当前工作区")
 
     p_cap = sub.add_parser("_captcha", help=argparse.SUPPRESS)
     p_cap.add_argument("path")
@@ -1255,6 +1311,8 @@ def main() -> int:
         elif args.cmd == "refresh":
             PROBLEMS_CACHE.unlink(missing_ok=True)
             print("✔ 题目缓存已清理")
+        elif args.cmd == "sync":
+            git_auto_commit_push(None)
         elif args.cmd == "_captcha":
             return 0 if render_captcha_ansi(Path(args.path)) else 1
         elif args.cmd == "_png":

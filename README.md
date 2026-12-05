@@ -79,7 +79,11 @@ Termux 通常没有 `gcc`，C 模板会自动使用 `clang`。
 poj            # curses TUI
 poj login      # 登录
 poj status     # 最近提交
+poj sync       # git add/commit/push 当前工作区
 ```
+
+题目工作区：`~/Documents/Python/python_oj`（remote: `xy770/python_oj`）。  
+提交并 `Accepted` 后会自动 commit + push；不想自动推送用 `POJ_GIT=0`。
 
 Vim 里 Python 文件：
 
