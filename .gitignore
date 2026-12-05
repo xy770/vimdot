@@ -5,3 +5,6 @@ undo/
 *.swo
 .viminfo
 .netrwhist
+
+__pycache__/
+*.pyc

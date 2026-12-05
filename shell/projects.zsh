@@ -138,11 +138,11 @@ newpy() {
 }
 
 # Xidian Python OJ TUI
-oj() {
-    local script="$HOME/Documents/Python/python_oj/oj.py"
-    if [[ ! -x "$script" ]]; then
-        echo "✘ 找不到可执行文件: $script"
+poj() {
+    local script="$HOME/.vim/shell/poj.py"
+    if [[ ! -f "$script" ]]; then
+        echo "✘ 找不到: $script"
         return 1
     fi
-    "$script" "$@"
+    python3 "$script" "$@"
 }

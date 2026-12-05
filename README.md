@@ -1,0 +1,108 @@
+# vimdot
+
+xy770 的 Vim / C++23 / Python / Markdown / Xidian Python OJ 配置。
+
+## 全新安装
+
+```bash
+git clone git@github.com:xy770/vimdot.git ~/.vim
+cd ~/.vim
+./install.sh
+```
+
+`install.sh` 会：
+
+- 备份旧的 `~/.vimrc`，软链到本仓库
+- 建立 `~/.config/c-template`、`~/.config/cpp-template` 兼容软链
+- 把 `newc` / `newcpp` / `poj` 加载到 `~/.zshrc`
+- 检查可选依赖，缺依赖只警告
+- 安装 Vim 插件
+- 引导登录 Python OJ（密码不保存）
+
+## 更新
+
+```bash
+cd ~/.vim
+./update.sh
+```
+
+或者手动：
+
+```bash
+cd ~/.vim
+git pull
+./install.sh
+```
+
+重复执行是安全的。
+
+## 依赖
+
+### Arch
+
+```bash
+sudo pacman -S --needed vim git nodejs npm clang clang-tools gdb make cmake ninja bear python uv fzf chafa
+uv tool install ruff
+```
+
+### Termux
+
+```bash
+pkg install vim git nodejs clang gdb make cmake ninja python uv fzf chafa
+uv tool install ruff
+```
+
+Termux 通常没有 `gcc`，C 模板会自动使用 `clang`。
+
+## 目录
+
+```text
+~/.vim/
+├── vimrc                 # 主配置
+├── coc-settings.json     # clangd / pyright
+├── install.sh            # 安装 / 更新
+├── README.md
+├── shell/
+│   ├── projects.zsh      # newc / newcpp / newpy / poj
+│   └── poj.py            # Xidian Python OJ TUI
+├── templates/
+│   ├── c/
+│   └── cpp/
+├── colors/
+├── autoload/plug.vim
+└── plugged/              # git 忽略
+```
+
+## Python OJ
+
+```bash
+poj            # fzf TUI
+poj login      # 登录
+poj status     # 最近提交
+```
+
+Vim 里 Python 文件：
+
+```text
+Space r   运行
+Space d   pdb
+Space F   ruff format
+Space l   ruff check
+Space u   提交到 OJ（手动填验证码）
+```
+
+验证码优先在终端里用 `chafa` 或 ANSI 真彩色块显示；没有图形协议也能看。密码只用于换取 cookie，不写入磁盘。
+
+这个工具只负责浏览、编辑、提交你自己写的代码，不会自动生成答案或绕过验证码。
+
+## 自检
+
+```vim
+:VimDoctor
+```
+
+## 手册
+
+```bash
+vim ~/Documents/Others/vim-manual.md
+```

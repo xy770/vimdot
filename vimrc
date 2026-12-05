@@ -411,15 +411,15 @@ function! s:PyLint() abort
   endif
 endfunction
 
-function! s:OjSubmit() abort
-  let l:oj = expand('~/Documents/Python/python_oj/oj.py')
-  if !filereadable(l:oj)
+function! s:PojSubmit() abort
+  let l:poj = expand('~/.vim/shell/poj.py')
+  if !filereadable(l:poj)
     echohl ErrorMsg
-    echom '找不到 oj.py：' . l:oj
+    echom '找不到 poj.py：' . l:poj
     echohl None
     return
   endif
-  execute 'term ++shell ' . shellescape(l:oj) . ' submit ' . shellescape(expand('%:p'))
+  execute 'term ++shell ' . shellescape(l:poj) . ' submit ' . shellescape(expand('%:p'))
 endfunction
 
 function! s:SetupPython() abort
@@ -428,7 +428,7 @@ function! s:SetupPython() abort
   nnoremap <buffer> <silent> <leader>d :call <SID>PyDebug()<CR>
   nnoremap <buffer> <silent> <leader>F :call <SID>PyFormat()<CR>
   nnoremap <buffer> <silent> <leader>l :call <SID>PyLint()<CR>
-  nnoremap <buffer> <silent> <leader>u :call <SID>OjSubmit()<CR>
+  nnoremap <buffer> <silent> <leader>u :call <SID>PojSubmit()<CR>
 endfunction
 
 augroup vim_kiss_python
@@ -547,6 +547,10 @@ function! s:VimDoctor() abort
   call add(l:lines, '- ' . s:Dep('python3', 'Python 运行；Arch: pacman -S python | Termux: pkg install python'))
   call add(l:lines, '- ' . s:Dep('uv', 'Python 项目管理；Arch: pacman -S uv | Termux: pkg install uv'))
   call add(l:lines, '- ' . s:Dep('ruff', 'Python 格式化/lint；uv tool install ruff'))
+  call add(l:lines, '- ' . s:Dep('fzf', 'Python OJ TUI；Arch: pacman -S fzf | Termux: pkg install fzf'))
+  call add(l:lines, '- ' . s:Dep('chafa', '终端验证码（推荐，可选）'))
+  call add(l:lines, '- ' . s:Dep('img2txt', '终端图片回退（可选）'))
+  call add(l:lines, '- ' . s:Dep('imv', '图形验证码查看（可选）'))
   call add(l:lines, '- ' . s:Dep('man', 'K 查 man 手册（可选）'))
   call add(l:lines, '')
   call add(l:lines, '## 安装提示')
@@ -561,6 +565,7 @@ function! s:VimDoctor() abort
   call add(l:lines, '- coc-settings: ' . expand('~/.vim/coc-settings.json'))
   call add(l:lines, '- C 模板: ' . expand('~/.config/c-template'))
   call add(l:lines, '- C++ 模板: ' . expand('~/.config/cpp-template'))
+  call add(l:lines, '- poj.py: ' . (filereadable(expand('~/.vim/shell/poj.py')) ? '✔' : '✘'))
 
   new
   setlocal buftype=nofile bufhidden=wipe noswapfile
