@@ -214,15 +214,19 @@ def problem_markdown(problem: dict) -> str:
 # ------------------------------------------------------------
 # Login
 # ------------------------------------------------------------
+BAD_USER_NAMES = {"", "登录", "登陆", "Login", "login"}
+
+
 def cached_user() -> str:
     try:
-        return USER_FILE.read_text(encoding="utf-8").strip()
+        user = USER_FILE.read_text(encoding="utf-8").strip()
     except Exception:
-        return os.environ.get("POJ_USER", "") or os.environ.get("OJ_USER", "").strip()
+        user = os.environ.get("POJ_USER", "") or os.environ.get("OJ_USER", "").strip()
+    return "" if user in BAD_USER_NAMES else user
 
 
 def save_user(user: str) -> None:
-    if user:
+    if user and user not in BAD_USER_NAMES:
         USER_FILE.write_text(user + "\n", encoding="utf-8")
         try:
             os.chmod(USER_FILE, 0o600)
@@ -235,7 +239,8 @@ def logged_in_user(client: Client) -> str:
     text = raw.decode("utf-8", "ignore")
     m = re.search(r'getElementById\("profile"\)\.innerHTML="([^"]*)"', text)
     if m:
-        return html.unescape(m.group(1)).strip()
+        name = html.unescape(m.group(1)).strip()
+        return "" if name in BAD_USER_NAMES else name
     return ""
 
 
@@ -282,9 +287,12 @@ def ensure_login(client: Client, force: bool = False) -> str:
 # ------------------------------------------------------------
 def fetch_problems(client: Client) -> list[dict]:
     problems: dict[int, dict] = {}
+    login_hint = False
     for page in range(1, 30):
         _, raw = client.get(f"/problemset.php?page={page}")
         text = raw.decode("utf-8", "ignore")
+        if "请先登录" in text or "loginpage" in text:
+            login_hint = True
         found = 0
         for tr in re.findall(r"<tr[^>]*>(.*?)</tr>", text, re.S | re.I):
             m = re.search(
@@ -302,6 +310,8 @@ def fetch_problems(client: Client) -> list[dict]:
         if found == 0:
             break
     result = sorted(problems.values(), key=lambda x: x["id"])
+    if not result and login_hint:
+        raise RuntimeError("题目列表需要登录，请先运行 poj login")
     PROBLEMS_CACHE.write_text(
         json.dumps({"time": time.time(), "problems": result}, ensure_ascii=False),
         encoding="utf-8",
@@ -340,8 +350,14 @@ def get_statement(client: Client, pid: int, refresh: bool = False) -> dict:
         m = re.search(r"^#\s+\d+:\s*(.*)$", text, re.M)
         return {"id": pid, "title": m.group(1).strip() if m else f"Problem {pid}", "markdown": text}
 
-    _, raw = client.get(f"/problem.php?id={pid}")
+    final, raw = client.get(f"/problem.php?id={pid}")
     page = raw.decode("utf-8", "ignore")
+    if "请先登录" in page or "loginpage" in final:
+        ensure_login(client)
+        final, raw = client.get(f"/problem.php?id={pid}")
+        page = raw.decode("utf-8", "ignore")
+        if "请先登录" in page or "loginpage" in final:
+            raise RuntimeError("题目页面需要登录，请先运行 poj login")
     problem = parse_problem(pid, page)
     md = problem_markdown(problem)
     STATEMENT_CACHE.mkdir(parents=True, exist_ok=True)
@@ -1255,7 +1271,16 @@ class PojTUI:
 
 
 def tui(client: Client, refresh: bool = False) -> None:
+    try:
+        ensure_login(client)
+    except Exception as e:
+        print(f"✘ 需要登录：{e}")
+        print("  运行：poj login")
+        return
     problems = load_problems(client, refresh=refresh)
+    if not problems:
+        print("题目列表为空；请检查登录状态或网络")
+        return
     app = PojTUI(client, problems)
     curses.wrapper(app.run)
 

@@ -1546,6 +1546,7 @@ Space v      看变量
 | `make: command not found` | 没 make | `pacman -S make` / `pkg install make` |
 | `newpy: command not found` | 没加载 shell 函数 | `source ~/.zshrc` 或运行 `install.sh` |
 | `uv: command not found` | 没安装 uv | `pacman -S uv` / `pkg install uv` |
+| `poj` 题目列表为空 / `请先登录` | OJ 现在要求登录才能看题库 | 运行 `poj login`；新版 `poj` 启动会自动检查登录 |
 | `ruff: command not found` | 没安装 ruff | `uv tool install ruff` |
 | Python 没有补全 | coc-pyright 没装或没 node | `:CocInstall coc-pyright`，`:CocList extensions` |
 | Python 提示找不到包 | LSP 用错解释器 | `:CocLocalConfig` 设置 `python.pythonPath` 为 `.venv/bin/python` 绝对路径 |
