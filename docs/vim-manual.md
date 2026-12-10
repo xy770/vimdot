@@ -396,6 +396,67 @@ make cmake ninja clang++
 
 ---
 
+### 读 CPython / 标准库源码
+
+`set` 这类内建类型不是 Python 文件，而是 C 实现：
+
+```text
+~/Documents/Python/cpython/Objects/setobject.c
+```
+
+在 Vim 里打开它时，LSP 是 `clangd`，不是 pyright。直接打开会报一堆找不到 `Python.h`、`pycore_*.h` 的错误，因为 CPython 源码还没 configure/build，没有 `compile_commands.json`。
+
+通法：
+
+```bash
+cd ~/Documents/Python/cpython
+./configure --with-pydebug --without-ensurepip
+bear -- make -j$(nproc)
+```
+
+完成后根目录会有：
+
+```text
+compile_commands.json
+pyconfig.h
+python
+```
+
+clangd 会自动找到 `compile_commands.json`，`Objects/setobject.c` 的 `Python.h` / `pycore_*.h` 就能正常解析。`./python` 也可以直接运行。
+
+如果是 `Lib/*.py` 里的标准库源码，pyright 会用它自己的 typeshed 去对 CPython 内部实现，出现大量误报。可以在 CPython 工作区放一个本地 coc 配置：
+
+```text
+~/Documents/Python/cpython/.vim/coc-settings.json
+```
+
+```json
+{
+  "python.analysis.typeCheckingMode": "off",
+  "python.analysis.diagnosticMode": "openFilesOnly",
+  "python.analysis.exclude": [
+    "Lib/test/**",
+    "Lib/idlelib/**",
+    "Lib/lib2to3/**",
+    "Tools/**"
+  ]
+}
+```
+
+这样保留跳转/补全，但不再把 CPython 内部实现当普通业务代码做严格类型检查。
+
+注意：在普通 Python 代码里 `gd` 到 `set`，pyright 会跳到 typeshed 的 `builtins.pyi`，不会跳到 `setobject.c`。要看真实实现，直接打开 `Objects/setobject.c`。
+
+`bear` 也可以用于任何 C/C++ 源码树：
+
+```bash
+bear -- make -j$(nproc)
+```
+
+或者用 CMake 的 `CMAKE_EXPORT_COMPILE_COMMANDS=ON`。核心就是让 `clangd` 有 `compile_commands.json`。
+
+---
+
 ## Python 工作流
 
 ### 工具链
