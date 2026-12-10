@@ -424,6 +424,31 @@ python
 
 clangd 会自动找到 `compile_commands.json`，`Objects/setobject.c` 的 `Python.h` / `pycore_*.h` 就能正常解析。`./python` 也可以直接运行。
 
+CPython 的 `Include/cpython/*.h` 是私有头文件，单独打开会报：
+
+```text
+this header file must not be included directly
+unknown type name 'Py_ssize_t'
+```
+
+通用处理是给它一个“前缀头”：先 `#include "Python.h"`，再定义对应的 `Py_CPYTHON_*_H` guard，然后在 `.clangd` 里：
+
+```yaml
+CompileFlags:
+  Add:
+    - -include
+    - /path/to/prefix.h
+```
+
+当前 CPython 检出里已经放了：
+
+```text
+.clangd
+.vim/cpython-prefix.h
+```
+
+所以直接打开 `Include/cpython/setobject.h` 也不会再红一片。其他私有头文件可以照这个套路，给对应 guard 加一行 `#define`。
+
 如果是 `Lib/*.py` 里的标准库源码，pyright 会用它自己的 typeshed 去对 CPython 内部实现，出现大量误报。可以在 CPython 工作区放一个本地 coc 配置：
 
 ```text
