@@ -83,6 +83,7 @@ poj            # curses TUI
 poj login      # 登录
 poj status     # 最近提交
 poj sync       # git add/commit/push 当前工作区
+poj doctor     # 自检登录 / 工作区 / 题库
 poj root       # 查看当前题目工作区
 poj root PATH  # 切换题目工作区
 ```

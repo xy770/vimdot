@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# poj 启动器：优先用系统 Python，避免坏掉的 venv 影响 TUI
+set -euo pipefail
+script="$HOME/.vim/shell/poj.py"
+if [ ! -f "$script" ]; then
+  echo "✘ 找不到 $script" >&2
+  exit 1
+fi
+if [ -x /usr/bin/python3 ]; then
+  exec /usr/bin/python3 "$script" "$@"
+fi
+exec python3 "$script" "$@"

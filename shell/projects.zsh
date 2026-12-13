@@ -139,6 +139,11 @@ newpy() {
 
 # Xidian Python OJ TUI
 poj() {
+    local launcher="$HOME/.vim/shell/poj"
+    if [[ -x "$launcher" ]]; then
+        "$launcher" "$@"
+        return
+    fi
     local script="$HOME/.vim/shell/poj.py"
     if [[ ! -f "$script" ]]; then
         echo "✘ 找不到: $script"

@@ -837,7 +837,16 @@ poj submit-id 1000  # 提交 1000 题项目里的 main.py
 poj login           # 重新登录
 poj logout          # 删除 cookie
 poj refresh         # 刷新题目缓存
+poj doctor          # 自检登录 / 工作区 / 题库
 ```
+
+`poj` 同时有一个启动器：
+
+```text
+~/.vim/shell/poj -> ~/.local/bin/poj
+```
+
+它优先用系统 Python，避免坏掉的 venv 影响 TUI。
 
 ### 登录
 
@@ -1633,6 +1642,7 @@ Space v      看变量
 | `newpy: command not found` | 没加载 shell 函数 | `source ~/.zshrc` 或运行 `install.sh` |
 | `uv: command not found` | 没安装 uv | `pacman -S uv` / `pkg install uv` |
 | `poj` 题目列表为空 / `请先登录` | OJ 现在要求登录才能看题库 | 运行 `poj login`；新版 `poj` 启动会自动检查登录 |
+| `poj` 打不开 / 直接退出 | 登录过期、非交互终端、或 venv 坏掉 | 先运行 `poj doctor`；再 `poj login`；启动器会优先用系统 Python |
 | `ruff: command not found` | 没安装 ruff | `uv tool install ruff` |
 | Python 没有补全 | coc-pyright 没装或没 node | `:CocInstall coc-pyright`，`:CocList extensions` |
 | Python 提示找不到包 | LSP 用错解释器 | `:CocLocalConfig` 设置 `python.pythonPath` 为 `.venv/bin/python` 绝对路径 |

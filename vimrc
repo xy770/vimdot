@@ -414,14 +414,17 @@ function! s:PyLint() abort
 endfunction
 
 function! s:PojSubmit() abort
-  let l:poj = expand('~/.vim/shell/poj.py')
-  if !filereadable(l:poj)
+  let l:launcher = expand('~/.vim/shell/poj')
+  if !executable(l:launcher)
+    let l:launcher = expand('~/.vim/shell/poj.py')
+  endif
+  if !filereadable(l:launcher) && !executable(l:launcher)
     echohl ErrorMsg
-    echom '找不到 poj.py：' . l:poj
+    echom '找不到 poj.py：' . l:launcher
     echohl None
     return
   endif
-  execute '! ' . shellescape(l:poj) . ' submit ' . shellescape(expand('%:p'))
+  execute '! ' . shellescape(l:launcher) . ' submit ' . shellescape(expand('%:p'))
 endfunction
 
 function! s:SetupPython() abort

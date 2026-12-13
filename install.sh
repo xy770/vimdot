@@ -66,6 +66,14 @@ EOF
   say "✔ 已把 newc / newcpp / poj 加载语句写入 ~/.zshrc"
 fi
 
+# ---------- poj 启动器 ----------
+if [ -f "$REPO_DIR/shell/poj" ]; then
+  chmod +x "$REPO_DIR/shell/poj" 2>/dev/null || true
+  mkdir -p "$HOME/.local/bin"
+  ln -sfn "$REPO_DIR/shell/poj" "$HOME/.local/bin/poj"
+  say "✔ poj -> ~/.local/bin/poj"
+fi
+
 # ---------- vim-plug（仓库里已带，缺失时尝试下载） ----------
 if [ ! -f "$REPO_DIR/autoload/plug.vim" ]; then
   warn "缺少 vim-plug，尝试下载..."

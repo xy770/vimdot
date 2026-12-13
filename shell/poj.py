@@ -249,37 +249,58 @@ def ensure_login(client: Client, force: bool = False) -> str:
     if not force and user and logged_in_user(client) == user:
         return user
 
-    user = os.environ.get("POJ_USER", "") or os.environ.get("OJ_USER", "").strip() or user
-    if not user:
-        user = input("学号 / 用户名: ").strip()
-    password = os.environ.get("POJ_PASS", "") or os.environ.get("OJ_PASS", "")
-    if not password:
-        import getpass
+    env_user = os.environ.get("POJ_USER", "") or os.environ.get("OJ_USER", "").strip()
+    env_pass = os.environ.get("POJ_PASS", "") or os.environ.get("OJ_PASS", "")
+    user = env_user or user
+    attempts = 1 if env_pass else 3
+    last_error = ""
 
-        password = getpass.getpass("密码: ")
+    for attempt in range(attempts):
+        if not user:
+            try:
+                user = input("学号 / 用户名: ").strip()
+            except EOFError:
+                raise RuntimeError("没有交互终端；请先在终端运行 poj login")
 
-    client.get("/loginpage.php")
-    _, raw = client.get("/csrf.php")
-    csrf_m = re.search(r'name="csrf"\s+value="([^"]+)"', raw.decode("utf-8", "ignore"))
-    if not csrf_m:
-        raise RuntimeError("拿不到 csrf token")
-    csrf = csrf_m.group(1)
+        password = env_pass
+        if not password:
+            import getpass
 
-    client.post(
-        "/login.php",
-        {
-            "user_id": user,
-            "password": hashlib.md5(password.encode()).hexdigest(),
-            "submit": "",
-            "csrf": csrf,
-        },
-    )
-    who = logged_in_user(client)
-    if not who:
-        raise RuntimeError("登录失败：检查账号密码")
-    save_user(who)
-    print(f"✔ 已登录：{who}")
-    return who
+            try:
+                password = getpass.getpass("密码: ")
+            except EOFError:
+                raise RuntimeError("没有交互终端；请先在终端运行 poj login")
+
+        if not user or not password:
+            last_error = "用户名或密码为空"
+        else:
+            client.get("/loginpage.php")
+            _, raw = client.get("/csrf.php")
+            csrf_m = re.search(r'name="csrf"\s+value="([^"]+)"', raw.decode("utf-8", "ignore"))
+            if not csrf_m:
+                last_error = "拿不到 csrf token"
+            else:
+                client.post(
+                    "/login.php",
+                    {
+                        "user_id": user,
+                        "password": hashlib.md5(password.encode()).hexdigest(),
+                        "submit": "",
+                        "csrf": csrf_m.group(1),
+                    },
+                )
+                who = logged_in_user(client)
+                if who:
+                    save_user(who)
+                    print(f"✔ 已登录：{who}")
+                    return who
+                last_error = "登录失败：检查学号/密码"
+                print(f"✘ {last_error}")
+
+        if attempt + 1 < attempts:
+            print("重试...")
+
+    raise RuntimeError(last_error or "登录失败")
 
 
 # ------------------------------------------------------------
@@ -818,6 +839,33 @@ def git_auto_commit_push(pid: int | None = None, title: str = "", result: str = 
         print(f"⚠ git 操作失败：{e}")
 
 
+def doctor() -> int:
+    print("poj doctor")
+    print(f"python: {sys.executable} {sys.version.split()[0]}")
+    print(f"script: {Path(__file__).resolve()}")
+    print(f"root:   {ROOT} {'(exists)' if ROOT.exists() else '(missing)'}")
+    if (ROOT / ".git").exists():
+        remote = subprocess.run(
+            ["git", "-C", str(ROOT), "remote", "get-url", "origin"],
+            capture_output=True,
+            text=True,
+        )
+        print(f"git:    origin={remote.stdout.strip() or '(none)'}")
+    else:
+        print("git:    no .git")
+    print(f"cache:  {CACHE}")
+    print(f"user:   {cached_user() or '(none)'}")
+    client = Client()
+    who = logged_in_user(client)
+    print(f"cookie: {who or '过期/未登录'}")
+    try:
+        problems = fetch_problems(client)
+        print(f"problems: {len(problems)}")
+    except Exception as e:
+        print(f"problems: ERROR: {e}")
+    return 0
+
+
 # ------------------------------------------------------------
 # TUI
 # ------------------------------------------------------------
@@ -1312,6 +1360,7 @@ def main() -> int:
     sub.add_parser("logout", help="删除登录 cookie")
     sub.add_parser("refresh", help="刷新题目缓存")
     sub.add_parser("sync", help="git add/commit/push 当前工作区")
+    sub.add_parser("doctor", help="自检登录 / 工作区 / 题库")
     p_root = sub.add_parser("root", help="查看/设置 poj 工作区")
     p_root.add_argument("path", nargs="?")
 
@@ -1372,6 +1421,8 @@ def main() -> int:
             print("✔ 题目缓存已清理")
         elif args.cmd == "sync":
             git_auto_commit_push(None)
+        elif args.cmd == "doctor":
+            return doctor()
         elif args.cmd == "root":
             if args.path:
                 ROOT = save_root(Path(args.path))
