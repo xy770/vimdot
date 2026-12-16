@@ -796,41 +796,9 @@ poj submit <当前文件>
 
 ### 平板 Termux 看验证码
 
-Termux/浏览器没有 kitty 图形协议时，用 `Others/materia` 里的网页查看器：
+现在 `poj` 会自动启动验证码服务，**不需要再手动运行 `captcha`**。
 
-```bash
-captcha --open
-# 等价于
-python3 ~/Documents/Others/materia/captcha_viewer.py --open
-```
-
-它会启动本地网页并打开浏览器：
-
-```text
-http://127.0.0.1:8765/
-```
-
-然后在另一个 Termux 会话里正常：
-
-```bash
-poj submit main.py
-```
-
-`poj` 下载的新验证码会写到 `~/.cache/poj/vcode.gif`，网页每 0.6 秒检查一次并自动刷新显示。看清后回到 `poj submit` 的终端输入验证码即可。
-
-如果 `poj` 跑在电脑上、平板浏览器在另一台设备看，查看器监听局域网：
-
-```bash
-captcha --host 0.0.0.0
-```
-
-打开它打印的 `http://192.168.x.x:8765/`。
-
-也可以直接用原生 Android APK：
-
-```text
-~/Documents/Others/materia/poj-captcha.apk
-```
+#### Android App
 
 安装：
 
@@ -838,7 +806,54 @@ captcha --host 0.0.0.0
 adb install -r ~/Documents/Others/materia/poj-captcha.apk
 ```
 
-平板 Termux 运行 `captcha --host 127.0.0.1`，打开 **POJ 验证码** App，地址默认 `http://127.0.0.1:8765`，自动显示最新验证码。App 同样是只读 `~/.cache/poj/vcode.gif`，不提交。
+使用：
+
+1. 打开 **POJ 验证码** App（默认地址 `http://127.0.0.1:8765`）
+2. 在 Termux 里正常执行：
+
+   ```bash
+   poj submit main.py
+   ```
+
+   或 Vim 里按 `Space u`
+
+3. `poj` 取到验证码后会自动在 `127.0.0.1:8765` 提供图片
+4. App 自动检测并显示验证码
+5. 回 Termux 输入验证码，提交完成后服务自动关闭
+
+如果 `poj` 跑在电脑上、App 在平板：
+
+```bash
+POJ_CAPTCHA_HOST=0.0.0.0 poj submit main.py
+```
+
+App 地址改成电脑的局域网地址 `http://192.168.x.x:8765`。
+
+#### 网页查看器（可选）
+
+不装 App 也可以直接看网页：
+
+```bash
+captcha --open
+```
+
+它会启动网页服务并打开浏览器。此时再运行 `poj submit`，`poj` 会检测到 8765 已被占用并直接复用这个服务。
+
+或者不手动启动，直接 `poj submit` 后浏览器打开：
+
+```text
+http://127.0.0.1:8765/
+```
+
+`poj` 自动启动的服务也提供这个简单页面。
+
+如果 `poj` 跑在电脑上、平板浏览器在另一台设备看：
+
+```bash
+POJ_CAPTCHA_HOST=0.0.0.0 poj submit main.py
+```
+
+浏览器打开电脑的 `http://192.168.x.x:8765/`。
 
 ### 自动 commit / push
 

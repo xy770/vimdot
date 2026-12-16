@@ -28,12 +28,14 @@ import re
 import shutil
 import subprocess
 import sys
+import threading
 import time
 import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
 from http.cookiejar import LWPCookieJar
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 # 让 curses 的 Esc 不要等 1 秒才返回
@@ -43,6 +45,10 @@ BASE = "https://python.xidian.edu.cn"
 DEFAULT_ROOT = Path.home() / "Documents/Python/python_oj"
 CONFIG_ROOT = Path(os.environ.get("POJ_CONFIG", Path.home() / ".config/poj/root"))
 CACHE = Path(os.environ.get("POJ_CACHE", Path.home() / ".cache/poj"))
+CAPTCHA_HOST = os.environ.get("POJ_CAPTCHA_HOST", "127.0.0.1")
+CAPTCHA_PORT = int(os.environ.get("POJ_CAPTCHA_PORT", "8765"))
+_captcha_server = None
+_captcha_thread = None
 
 
 def _resolve_root() -> Path:
@@ -571,11 +577,96 @@ def render_captcha_ansi(path: Path, width: int = 72) -> bool:
         return False
 
 
+CAPTCHA_PAGE = """<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>POJ 验证码</title>
+<style>
+body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;
+background:#f5f0fa;font-family:system-ui,sans-serif;color:#1c1b1f}
+.card{padding:24px;border-radius:28px;background:#fffbfe;text-align:center;
+box-shadow:0 8px 24px rgba(103,80,164,.18)}
+h2{margin:0 0 16px;color:#6750a4;font-weight:600}
+img{width:min(86vw,680px);height:auto;background:#fff;border-radius:16px;
+padding:12px;box-shadow:0 2px 8px rgba(0,0,0,.12)}
+p{color:#49454f;font-size:14px;margin:14px 0 0}
+</style></head>
+<body><div class="card"><h2>POJ 验证码</h2>
+<img id="img" src="/image" alt="验证码">
+<p>自动刷新；在 Termux 的 poj submit 提示里输入验证码。</p></div>
+<script>setInterval(function(){document.getElementById('img').src='/image?t='+Date.now()},600)</script>
+</body></html>""".encode("utf-8")
+
+
+def _start_captcha_server(image: Path) -> None:
+    global _captcha_server, _captcha_thread
+    if _captcha_server is not None:
+        return
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, fmt, *args):
+            pass
+
+        def _send(self, code: int, body: bytes, content_type: str):
+            self.send_response(code)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store, no-cache, must-revalidate")
+            self.send_header("Pragma", "no-cache")
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_GET(self):
+            path = urllib.parse.urlsplit(self.path).path
+            if path in ("/image", "/image.gif", "/vcode.gif"):
+                try:
+                    data = image.read_bytes()
+                except FileNotFoundError:
+                    self._send(404, b"not found", "text/plain; charset=utf-8")
+                    return
+                ctype = "image/gif" if data[:6] in (b"GIF87a", b"GIF89a") else "image/png"
+                self._send(200, data, ctype)
+            elif path == "/status":
+                body = ('{"exists":%s}' % ("true" if image.exists() else "false")).encode()
+                self._send(200, body, "application/json")
+            elif path in ("/", "/index.html"):
+                self._send(200, CAPTCHA_PAGE, "text/html; charset=utf-8")
+            else:
+                self._send(404, b"not found", "text/plain; charset=utf-8")
+
+    try:
+        httpd = ThreadingHTTPServer((CAPTCHA_HOST, CAPTCHA_PORT), Handler)
+    except OSError:
+        print(f"验证码服务已在运行：http://{CAPTCHA_HOST}:{CAPTCHA_PORT}/")
+        return
+    _captcha_server = httpd
+    _captcha_thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+    _captcha_thread.start()
+    print(f"✔ 验证码服务：http://{CAPTCHA_HOST}:{CAPTCHA_PORT}/")
+
+
+def _stop_captcha_server() -> None:
+    global _captcha_server, _captcha_thread
+    srv = _captcha_server
+    _captcha_server = None
+    _captcha_thread = None
+    if srv is None:
+        return
+    try:
+        srv.shutdown()
+    except Exception:
+        pass
+    try:
+        srv.server_close()
+    except Exception:
+        pass
+
+
 def show_captcha(path: Path) -> None:
+    _start_captcha_server(path)
     print(f"验证码图片：{path}")
-    viewer = Path.home() / "Documents/Others/materia/captcha_viewer.py"
-    if (os.environ.get("TERMUX_VERSION") or os.environ.get("POJ_WEB") == "1") and viewer.exists():
-        print(f"提示：另开一个终端运行 python3 {viewer} --open，用浏览器看验证码")
+    if os.environ.get("TERMUX_VERSION") or os.environ.get("POJ_WEB") == "1":
+        print(f"App / 浏览器：http://{CAPTCHA_HOST}:{CAPTCHA_PORT}/")
 
     # 1. kitty / WezTerm / Ghostty：真正的终端图形协议
     if _kitty_supported() or _iterm_supported():
@@ -685,6 +776,7 @@ def submit_file(client: Client, file: Path, encoded: bool = False) -> None:
             code = input("验证码（直接回车重试，Ctrl-C 取消）: ").strip()
         finally:
             clear_captcha()
+            _stop_captcha_server()
         if not code:
             continue
 
