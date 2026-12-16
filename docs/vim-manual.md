@@ -826,6 +826,20 @@ captcha --host 0.0.0.0
 
 打开它打印的 `http://192.168.x.x:8765/`。
 
+也可以直接用原生 Android APK：
+
+```text
+~/Documents/Others/materia/poj-captcha.apk
+```
+
+安装：
+
+```bash
+adb install -r ~/Documents/Others/materia/poj-captcha.apk
+```
+
+平板 Termux 运行 `captcha --host 127.0.0.1`，打开 **POJ 验证码** App，地址默认 `http://127.0.0.1:8765`，自动显示最新验证码。App 同样是只读 `~/.cache/poj/vcode.gif`，不提交。
+
 ### 自动 commit / push
 
 题目工作区是一个独立 git 仓库：
