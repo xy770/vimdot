@@ -86,6 +86,7 @@ poj sync       # git add/commit/push 当前工作区
 poj doctor     # 自检登录 / 工作区 / 题库
 poj root       # 查看当前题目工作区
 poj root PATH  # 切换题目工作区
+captcha --open # 平板 Termux 看验证码（~/Documents/Others/materia）
 ```
 
 `install.sh` 会引导选择题目保存目录：

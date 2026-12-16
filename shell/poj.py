@@ -573,6 +573,9 @@ def render_captcha_ansi(path: Path, width: int = 72) -> bool:
 
 def show_captcha(path: Path) -> None:
     print(f"验证码图片：{path}")
+    viewer = Path.home() / "Documents/Others/materia/captcha_viewer.py"
+    if (os.environ.get("TERMUX_VERSION") or os.environ.get("POJ_WEB") == "1") and viewer.exists():
+        print(f"提示：另开一个终端运行 python3 {viewer} --open，用浏览器看验证码")
 
     # 1. kitty / WezTerm / Ghostty：真正的终端图形协议
     if _kitty_supported() or _iterm_supported():

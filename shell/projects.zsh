@@ -151,3 +151,13 @@ poj() {
     fi
     python3 "$script" "$@"
 }
+
+# POJ 验证码网页查看器（平板 Termux 用）
+captcha() {
+    local viewer="$HOME/Documents/Others/materia/captcha_viewer.py"
+    if [[ ! -f "$viewer" ]]; then
+        echo "✘ 找不到: $viewer"
+        return 1
+    fi
+    python3 "$viewer" "$@"
+}

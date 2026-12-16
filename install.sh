@@ -232,3 +232,4 @@ fi
 say ""
 say "✔ 安装完成。打开 Vim 后运行 :VimDoctor 查看完整自检。"
 say "  手册：~/.vim/docs/vim-manual.md"
+say "  平板看验证码：captcha --open"

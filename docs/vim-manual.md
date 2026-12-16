@@ -794,6 +794,38 @@ poj submit <当前文件>
 
 验证码错误会重新给一张，最多 3 次。普通提交被 WAF 重置时会自动改用 Encoded Submit。
 
+### 平板 Termux 看验证码
+
+Termux/浏览器没有 kitty 图形协议时，用 `Others/materia` 里的网页查看器：
+
+```bash
+captcha --open
+# 等价于
+python3 ~/Documents/Others/materia/captcha_viewer.py --open
+```
+
+它会启动本地网页并打开浏览器：
+
+```text
+http://127.0.0.1:8765/
+```
+
+然后在另一个 Termux 会话里正常：
+
+```bash
+poj submit main.py
+```
+
+`poj` 下载的新验证码会写到 `~/.cache/poj/vcode.gif`，网页每 0.6 秒检查一次并自动刷新显示。看清后回到 `poj submit` 的终端输入验证码即可。
+
+如果 `poj` 跑在电脑上、平板浏览器在另一台设备看，查看器监听局域网：
+
+```bash
+captcha --host 0.0.0.0
+```
+
+打开它打印的 `http://192.168.x.x:8765/`。
+
 ### 自动 commit / push
 
 题目工作区是一个独立 git 仓库：
