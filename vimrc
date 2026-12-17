@@ -578,3 +578,33 @@ function! s:VimDoctor() abort
   setlocal nomodifiable
 endfunction
 command! VimDoctor call <SID>VimDoctor()
+
+" ======================================================
+" ---------- fcitx5：Visual 模式自动切英文 ----------
+" ======================================================
+function! s:ImeOnModeChanged() abort
+  if !executable('fcitx5-remote')
+    return
+  endif
+
+  if mode() =~# '^[vV\x16]'
+    if get(g:, 'ime_visual_active', 0)
+      return
+    endif
+    let g:ime_visual_active = 1
+    let g:ime_visual_restore = trim(system('fcitx5-remote 2>/dev/null'))
+    if g:ime_visual_restore ==# '2'
+      call system('fcitx5-remote -c 2>/dev/null')
+    endif
+  elseif get(g:, 'ime_visual_active', 0)
+    let g:ime_visual_active = 0
+    if get(g:, 'ime_visual_restore', '') ==# '2'
+      call system('fcitx5-remote -o 2>/dev/null')
+    endif
+  endif
+endfunction
+
+augroup vim_kiss_ime
+  autocmd!
+  autocmd ModeChanged *:* call s:ImeOnModeChanged()
+augroup END

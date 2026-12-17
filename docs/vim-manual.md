@@ -220,6 +220,29 @@ let mapleader = ' '
 
 ---
 
+### Visual 模式自动切英文（fcitx5）
+
+`vimrc` 里加了 `ModeChanged` 自动切换：
+
+- 进入 `v` / `V` / `Ctrl-V` 时，如果 fcitx5 当前是中文（状态 2），执行：
+
+  ```bash
+  fcitx5-remote -c
+  ```
+
+- 离开 Visual 模式时，如果之前是中文，恢复：
+
+  ```bash
+  fcitx5-remote -o
+  ```
+
+- 之前就是英文（状态 1）则不动
+- 没有 `fcitx5-remote` 的环境（例如 Termux）自动跳过
+
+相关函数在 `vimrc` 末尾的 `vim_kiss_ime` augroup 里。
+
+---
+
 ## C / C++23 工作流
 
 ### 创建项目
