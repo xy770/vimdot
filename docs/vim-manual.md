@@ -220,26 +220,28 @@ let mapleader = ' '
 
 ---
 
-### Visual 模式自动切英文（fcitx5）
+### 普通 / Visual 模式自动切英文（fcitx5 + Rime）
 
-`vimrc` 里加了 `ModeChanged` 自动切换：
+`vimrc` 里的规则：
 
-- 进入 `v` / `V` / `Ctrl-V` 时，如果 fcitx5 当前是中文（状态 2），执行：
+- 进入 `v` / `V` / `Ctrl-V` → 英文
+- 离开 Insert 回到 Normal → 英文
+- Insert 模式不动，需要中文时按左 Shift
 
-  ```bash
-  fcitx5-remote -c
-  ```
+优先使用 Rime 自己的 DBus 接口（对应左 Shift 切的 `abc` / `雾`）：
 
-- 离开 Visual 模式时，如果之前是中文，恢复：
+```bash
+busctl --user call org.fcitx.Fcitx5 /rime org.fcitx.Fcitx.Rime1 SetAsciiMode b true
+```
 
-  ```bash
-  fcitx5-remote -o
-  ```
+如果 Rime 接口不可用，再回退到：
 
-- 之前就是英文（状态 1）则不动
-- 没有 `fcitx5-remote` 的环境（例如 Termux）自动跳过
+```bash
+fcitx5-remote -c
+```
 
-相关函数在 `vimrc` 末尾的 `vim_kiss_ime` augroup 里。
+相关函数在 `vimrc` 末尾的 `vim_kiss_ime` augroup 里。  
+只在 Terminal / Linux 上生效，Termux 没有 fcitx5 会自动跳过。
 
 ---
 

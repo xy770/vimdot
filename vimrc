@@ -582,29 +582,34 @@ command! VimDoctor call <SID>VimDoctor()
 " ======================================================
 " ---------- fcitx5：Visual 模式自动切英文 ----------
 " ======================================================
-function! s:ImeOnModeChanged() abort
-  if !executable('fcitx5-remote')
-    return
-  endif
-
-  if mode() =~# '^[vV\x16]'
-    if get(g:, 'ime_visual_active', 0)
+function! s:ImeSetEnglish() abort
+  " 1. Rime 自己的 abc/中文 模式（最可靠，对应左 Shift 切换的 abc/雾）
+  if executable('busctl')
+    call system('busctl --user call org.fcitx.Fcitx5 /rime org.fcitx.Fcitx.Rime1 SetAsciiMode b true 2>/dev/null')
+    if v:shell_error == 0
       return
     endif
-    let g:ime_visual_active = 1
-    let g:ime_visual_restore = trim(system('fcitx5-remote 2>/dev/null'))
-    if g:ime_visual_restore ==# '2'
-      call system('fcitx5-remote -c 2>/dev/null')
-    endif
-  elseif get(g:, 'ime_visual_active', 0)
-    let g:ime_visual_active = 0
-    if get(g:, 'ime_visual_restore', '') ==# '2'
-      call system('fcitx5-remote -o 2>/dev/null')
-    endif
   endif
+  " 2. 普通 fcitx5 输入法回退
+  if executable('fcitx5-remote')
+    call system('fcitx5-remote -c 2>/dev/null')
+  endif
+endfunction
+
+function! s:ImeOnModeChanged() abort
+  " Visual 模式一律英文
+  if mode() =~# '^[vV\x16]'
+    call s:ImeSetEnglish()
+  endif
+endfunction
+
+function! s:ImeOnInsertLeave() abort
+  " 离开 Insert 回 Normal/Visual 时也切英文
+  call s:ImeSetEnglish()
 endfunction
 
 augroup vim_kiss_ime
   autocmd!
   autocmd ModeChanged *:* call s:ImeOnModeChanged()
+  autocmd InsertLeave * call s:ImeOnInsertLeave()
 augroup END
