@@ -849,6 +849,18 @@ def parse_status_rows(page: str) -> list[dict]:
     return rows
 
 
+def fetch_error_text(client: Client, sid: str, code: int) -> str:
+    endpoint = "ceinfo.php" if code == 11 else "reinfo.php"
+    _, raw = client.get(f"/{endpoint}?sid={sid}")
+    page = raw.decode("utf-8", "ignore")
+    m = re.search(r"<pre[^>]*>(.*?)</pre>", page, re.S | re.I)
+    if not m:
+        return ""
+    text = m.group(1)
+    text = re.sub(r"<[^>]+>", "", text)
+    return html.unescape(text).strip()
+
+
 def show_latest_result(client: Client, user: str, pid: int) -> str | None:
     _, raw = client.get(f"/status.php?user_id={urllib.parse.quote(user)}")
     rows = parse_status_rows(raw.decode("utf-8", "ignore"))
@@ -858,7 +870,7 @@ def show_latest_result(client: Client, user: str, pid: int) -> str | None:
         return None
 
     sid = row["sid"]
-    print(f"RunID {sid}  {row['result']}")
+    print(f"RunID {sid}")
     for _ in range(40):
         _, raw = client.get(f"/status-ajax.php?solution_id={sid}")
         text = raw.decode("utf-8", "ignore").strip()
@@ -874,13 +886,23 @@ def show_latest_result(client: Client, user: str, pid: int) -> str | None:
         print(f"\r{name}  Memory:{memory}kb  Time:{ms}ms", end="", flush=True)
         if code >= 4:
             print()
+            # 重新取状态页，拿到带百分比的中文结果
+            _, raw2 = client.get(f"/status.php?user_id={urllib.parse.quote(user)}")
+            rows2 = parse_status_rows(raw2.decode("utf-8", "ignore"))
+            latest = next((r for r in rows2 if r["sid"] == sid), None)
+            result_text = latest["result"] if latest and latest["result"] else name
+            print(f"结果：{result_text}  Memory:{memory}kb  Time:{ms}ms")
             if code != 4:
-                print(f"详情：{BASE}/reinfo.php?sid={sid}")
+                detail = fetch_error_text(client, sid, code)
+                if detail:
+                    print("\n---- 评测详情 ----")
+                    print(detail)
+                    print("------------------")
+                print(f"完整页面：{BASE}/reinfo.php?sid={sid}")
             return name
         time.sleep(1)
     print(f"\n还在评测，打开：{BASE}/status.php?user_id={user}")
     return None
-
 
 def git_auto_commit_push(pid: int | None = None, title: str = "", result: str = "sync") -> None:
     """Accepted 后自动 git add/commit/push；失败只警告，不影响评测结果。"""
