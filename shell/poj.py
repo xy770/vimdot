@@ -165,6 +165,11 @@ def html_to_text(fragment: str) -> str:
     fragment = re.sub(r"(?i)</(p|div|h\d|li|tr)>", "\n", fragment)
     fragment = re.sub(r"(?i)<[^>]+>", "", fragment)
     fragment = html.unescape(fragment)
+    # 去掉 OJ 页面里夹带的 bidi/零宽控制字符（U+202A 等），避免 Vim 里看起来乱码/错位
+    fragment = "".join(
+        ch for ch in fragment
+        if ch in "\n\t" or unicodedata.category(ch) not in ("Cf", "Cc")
+    )
     fragment = fragment.replace("\xa0", " ")
     lines = [ln.rstrip() for ln in fragment.splitlines()]
     text = "\n".join(lines)

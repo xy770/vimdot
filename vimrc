@@ -81,6 +81,8 @@ augroup vim_kiss
   autocmd FileType c,cpp setlocal colorcolumn=80
   autocmd FileType markdown setlocal wrap linebreak
         \ conceallevel=2 concealcursor=nc foldlevel=99
+  " 题面只读，避免误修改；确实要改用 :setlocal modifiable
+  autocmd BufRead,BufNewFile */problem.md setlocal readonly nomodifiable
   " 打开文件时恢复上次光标位置
   autocmd BufReadPost *
         \ if line("'\"") >= 1 && line("'\"") <= line("$") |
