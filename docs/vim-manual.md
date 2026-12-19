@@ -47,7 +47,8 @@
 | 跳出函数 | `Space o` |
 | 停止 | `Space s` |
 | 查看变量 | `Space v` |
-| Markdown 预览分屏 | `Space m p` |
+| Markdown 渲染预览 | `Space m p` |
+| 打开 Markdown 图片 | `Space m i` |
 | 重启 clangd | `Space c r` |
 
 ### 调试时切窗口
@@ -1587,7 +1588,7 @@ Space m                编译
 - `g:markdown_folding=1`：按标题折叠。
 - `[[` / `]]`：跳到上一个 / 下一个标题（Vim 自带 markdown ftplugin 的映射）。
 
-### 分屏预览
+### 渲染预览与图片
 
 在 Markdown 文件里：
 
@@ -1601,15 +1602,36 @@ Space m p
 :MdPreview
 ```
 
-会打开一个右侧垂直分屏：
+如果系统里有 `pandoc`（现在已经有），会在右侧打开一个 terminal，运行：
 
-- 左边：源码，`conceallevel=0`，方便编辑。
-- 右边：近似预览，`conceallevel=2`，隐藏 Markdown 标记。
-- 两边 `scrollbind`，滚动同步。
-- 关闭：在预览窗口 `:q`。
+```bash
+pandoc -f gfm -t ansi --wrap=none <当前文件>
+```
 
-这是 KISS 方案，不依赖 `glow`、`pandoc`、浏览器或 Node。
+显示的是真正渲染后的 ANSI 文本：标题、粗体、列表、代码块、链接都会排版。它是静态快照，改完源码再按一次 `Space m p` 刷新。
 
+如果 `pandoc` 不可用，会退回原来的 conceal 分屏预览。
+
+图片用：
+
+```text
+Space m i
+```
+
+或：
+
+```vim
+:MdImage
+```
+
+它会：
+
+1. 取光标所在行的 Markdown 图片，没有就取文件里第一张图片
+2. 下载到 `~/.cache/vim-md/`
+3. 用已有的 `imv` 打开；没有 `imv` 时依次尝试 `xdg-open`、`termux-open`、`kitty icat`
+4. 不安装任何新包
+
+`problem.md` 里的普通图片链接会由 `poj` 自动转成 Markdown 图片，所以 1042 这类带图的题面可以直接 `Space m i` 看。
 ### Markdown 小技巧
 
 ```vim

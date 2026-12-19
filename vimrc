@@ -443,7 +443,26 @@ augroup vim_kiss_python
   autocmd FileType python call s:SetupPython()
 augroup END
 
-" ---------- Markdown：语法、折叠、vsp 预览 ----------
+" ---------- Markdown：语法、折叠、渲染预览、图片 ----------
+function! s:MdPreviewConceal() abort
+  let l:src = win_getid()
+  execute 'vertical rightbelow split ' . fnameescape(expand('%:p'))
+  setlocal wrap linebreak conceallevel=2 concealcursor=nc
+  setlocal foldlevel=99 nonumber signcolumn=no
+  setlocal scrollbind
+  call win_gotoid(l:src)
+  setlocal wrap linebreak conceallevel=0 concealcursor=nc
+  setlocal scrollbind
+  wincmd p
+endfunction
+
+function! s:HasPandocAnsi() abort
+  if !executable('pandoc')
+    return 0
+  endif
+  return system('pandoc --list-output-formats 2>/dev/null') =~# '\<ansi\>'
+endfunction
+
 function! s:MdPreview() abort
   if &filetype !=# 'markdown'
     echohl WarningMsg
@@ -451,20 +470,76 @@ function! s:MdPreview() abort
     echohl None
     return
   endif
-  let l:src = win_getid()
-  execute 'vertical rightbelow split ' . fnameescape(expand('%:p'))
-  " 右侧：近似渲染（隐藏 ** # 等标记），同步滚动
-  setlocal wrap linebreak conceallevel=2 concealcursor=nc
-  setlocal foldlevel=99 nonumber signcolumn=no
-  setlocal scrollbind
-  " 左侧：保留源码，方便编辑
-  call win_gotoid(l:src)
-  setlocal wrap linebreak conceallevel=0 concealcursor=nc
-  setlocal scrollbind
-  wincmd p
+  if s:HasPandocAnsi()
+    " 用已经装好的 pandoc 渲染成 ANSI，在右侧 terminal 里看
+    let l:cmd = 'pandoc -f gfm -t ansi --wrap=none ' . shellescape(expand('%:p'))
+    execute 'vertical rightbelow new'
+    execute 'term ++curwin ++shell ' . l:cmd
+    return
+  endif
+  " 没 pandoc 时退回原来的 conceal 分屏
+  call s:MdPreviewConceal()
 endfunction
 command! MdPreview call <SID>MdPreview()
 nnoremap <silent> <leader>mp :MdPreview<CR>
+
+function! s:MdImage() abort
+  let l:url = ''
+  let l:line = getline('.')
+  let l:m = matchlist(l:line, '!\[[^\]]*\](\([^)]\+\))')
+  if !empty(l:m)
+    let l:url = trim(l:m[1])
+  endif
+  if empty(l:url)
+    let l:all = join(getline(1, '$'), "\n")
+    let l:m = matchlist(l:all, '!\[[^\]]*\](\([^)]\+\))')
+    if !empty(l:m)
+      let l:url = trim(l:m[1])
+    endif
+  endif
+  if empty(l:url)
+    echohl WarningMsg
+    echom 'MdImage: 当前文件里没有 Markdown 图片'
+    echohl None
+    return
+  endif
+  if l:url =~# '^/'
+    let l:url = 'https://python.xidian.edu.cn' . l:url
+  endif
+
+  let l:cache = expand('~/.cache/vim-md')
+  call mkdir(l:cache, 'p')
+  let l:name = fnamemodify(split(l:url, '?')[0], ':t')
+  if empty(l:name)
+    let l:name = 'image.png'
+  endif
+  let l:path = l:cache . '/' . l:name
+  call system('curl -fsSL ' . shellescape(l:url) . ' -o ' . shellescape(l:path) . ' 2>/dev/null')
+  if v:shell_error != 0 || !filereadable(l:path)
+    echohl ErrorMsg
+    echom 'MdImage: 下载图片失败: ' . l:url
+    echohl None
+    return
+  endif
+
+  let l:opener = ''
+  for l:cmd in ['imv', 'xdg-open', 'termux-open']
+    if executable(l:cmd)
+      let l:opener = l:cmd
+      break
+    endif
+  endfor
+  if !empty(l:opener)
+    call system(l:opener . ' ' . shellescape(l:path) . ' >/dev/null 2>&1 &')
+    echom '图片已打开: ' . l:path
+  elseif executable('kitty')
+    execute '!kitty +kitten icat ' . shellescape(l:path)
+  else
+    echom '图片已保存: ' . l:path
+  endif
+endfunction
+command! MdImage call <SID>MdImage()
+nnoremap <silent> <leader>mi :MdImage<CR>
 
 " ======================================================
 " ---------- man.vim ----------
