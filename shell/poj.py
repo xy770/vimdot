@@ -163,6 +163,24 @@ def html_to_text(fragment: str) -> str:
     fragment = re.sub(r"(?is)<(script|style)[^>]*>.*?</\1>", "", fragment)
     fragment = re.sub(r"(?i)<br\s*/?>", "\n", fragment)
     fragment = re.sub(r"(?i)</(p|div|h\d|li|tr)>", "\n", fragment)
+    # 图片：普通图片转成 Markdown 链接；data:image 内嵌大图直接丢弃
+    def repl_img(m):
+        tag = m.group(0)
+        src = re.search(r'''(?is)src\s*=\s*["\']([^"\']+)''', tag)
+        if not src:
+            return ""
+        url = src.group(1).strip()
+        if url.startswith("data:"):
+            return ""
+        url = urllib.parse.urljoin(BASE + "/", url)
+        return f"\n![image]({url})\n"
+
+    fragment = re.sub(
+        r'''(?is)<img\b(?:[^>"\']+|"[^"]*"|\'[^\']*\')*>''',
+        repl_img,
+        fragment,
+    )
+    fragment = re.sub(r'''(?is)data:image/[^\s"\'<>]+''', "", fragment)
     fragment = re.sub(r"(?i)<[^>]+>", "", fragment)
     fragment = html.unescape(fragment)
     # 去掉 OJ 页面里夹带的 bidi/零宽控制字符（U+202A 等），避免 Vim 里看起来乱码/错位
