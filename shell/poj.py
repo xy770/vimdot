@@ -1048,6 +1048,7 @@ class PojTUI:
         self.message = ""
         self.input = ""
         self.prev_filter = ""
+        self.pending_z = False
         self.running = True
         self.user = cached_user()
 
@@ -1079,7 +1080,8 @@ class PojTUI:
             self.top = self.idx
         if self.idx >= self.top + list_h:
             self.top = self.idx - list_h + 1
-        self.top = max(0, min(self.top, max(0, len(vis) - list_h)))
+        # 允许 zz 居中最后几题时在下方留空行（类似 Vim 的 ~ 行）
+        self.top = max(0, min(self.top, max(0, len(vis) - 1)))
 
         a = b = -1
         if self.visual_start is not None:
@@ -1107,11 +1109,11 @@ class PojTUI:
         if self.mode == "INSERT":
             hint = "输入过滤  Enter 应用  Esc 取消"
         elif self.mode == "VISUAL":
-            hint = "j/k 扩展  Enter 打开选中  d 批量准备  Esc 取消"
+            hint = "j/k 扩展  zz 居中  Enter 打开选中  d 批量准备  Esc 取消"
         elif self.mode == "COMMAND":
             hint = "Enter 执行  Esc 取消  :q 退出  :help 帮助"
         else:
-            hint = "j/k 移动  / 搜索  }/{ 未写题  Enter 打开  s 提交  v 可视  : 命令  q 退出"
+            hint = "j/k 移动  / 搜索  }/{ 未写题  zz 居中  Enter 打开  s 提交  v 可视  : 命令  q 退出"
         status = f"{mode}{extra}{filt}  {hint}"
         stdscr.addstr(h - 2, 0, _fit(status, w - 1), curses.A_REVERSE)
 
@@ -1241,6 +1243,7 @@ class PojTUI:
             "  j/k          上下移动",
             "  g/G          顶部/底部",
             "  } / {        下一个 / 上一个未写题目",
+            "  zz           当前题目居中",
             "  Ctrl-D/U     半页",
             "  Ctrl-F/B     整页",
             "  Enter / o    用 Vim 打开",
@@ -1256,7 +1259,7 @@ class PojTUI:
             "  输入过滤，Enter 应用，Esc 取消",
             "",
             "VISUAL",
-            "  j/k 扩展选择，Enter 依次打开选中题，d 批量准备，Esc 取消",
+            "  j/k 扩展选择，zz 居中，Enter 依次打开选中题，d 批量准备，Esc 取消",
             "",
             "COMMAND",
             "  :q / :q!     退出",
@@ -1305,8 +1308,24 @@ class PojTUI:
             i += direction
         self.message = "没有更多未写的题目"
 
+    def _center_current(self, stdscr) -> None:
+        vis = self.visible()
+        if not vis:
+            return
+        list_h = max(1, stdscr.getmaxyx()[0] - 3)
+        self.top = max(0, self.idx - list_h // 2)
+        self.message = ""
+
     def handle_normal(self, stdscr, ch) -> None:
         vis = self.visible()
+        if self.pending_z:
+            self.pending_z = False
+            if ch == "z":
+                self._center_current(stdscr)
+            return
+        if ch == "z":
+            self.pending_z = True
+            return
         step = max(1, (stdscr.getmaxyx()[0] - 3) // 2)
         if ch in ("j", curses.KEY_DOWN):
             self.idx += 1
@@ -1389,6 +1408,14 @@ class PojTUI:
 
     def handle_visual(self, stdscr, ch) -> None:
         vis = self.visible()
+        if self.pending_z:
+            self.pending_z = False
+            if ch == "z":
+                self._center_current(stdscr)
+            return
+        if ch == "z":
+            self.pending_z = True
+            return
         if ch in ("j", curses.KEY_DOWN):
             self.idx += 1
         elif ch in ("k", curses.KEY_UP):

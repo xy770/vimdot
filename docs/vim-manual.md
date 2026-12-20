@@ -746,6 +746,7 @@ NORMAL
   j / k          上下移动
   g / G          顶部 / 底部
   } / {          下一个 / 上一个未写题目（类似 Vim 跳空行）
+  zz             当前题目居中（类似 Vim 的 zz）
   Ctrl-D/U       半页
   Ctrl-F/B       整页
   Enter / o      用 Vim 打开
@@ -764,6 +765,7 @@ INSERT
 
 VISUAL
   j / k          扩展选择
+  zz             当前题目居中
   Enter          依次用 Vim 打开选中题
   d              批量准备选中题（建目录、写题面）
   Esc / v        取消

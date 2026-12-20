@@ -79,7 +79,7 @@ Termux 通常没有 `gcc`，C 模板会自动使用 `clang`。
 ## Python OJ
 
 ```bash
-poj            # curses TUI（j/k 移动，{/} 跳未写题目）
+poj            # curses TUI（j/k 移动，{/} 跳未写题目，zz 居中）
 poj login      # 登录
 poj status     # 最近提交
 poj sync       # git add/commit/push 当前工作区
