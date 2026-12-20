@@ -1281,6 +1281,9 @@ class PojTUI:
         stdscr.refresh()
 
     def _is_written(self, p: dict) -> bool:
+        # 题库里打了 ✓ 的题，说明 OJ 上已经 Accepted；即使本地还没同步代码也算写过
+        if p.get("accepted"):
+            return True
         d = find_project(p["id"], p["title"])
         main_py = d / "main.py"
         try:
