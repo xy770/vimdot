@@ -1111,7 +1111,7 @@ class PojTUI:
         elif self.mode == "COMMAND":
             hint = "Enter 执行  Esc 取消  :q 退出  :help 帮助"
         else:
-            hint = "j/k 移动  / 搜索  Enter 打开  s 提交  v 可视  : 命令  q 退出"
+            hint = "j/k 移动  / 搜索  }/{ 未写题  Enter 打开  s 提交  v 可视  : 命令  q 退出"
         status = f"{mode}{extra}{filt}  {hint}"
         stdscr.addstr(h - 2, 0, _fit(status, w - 1), curses.A_REVERSE)
 
@@ -1240,6 +1240,7 @@ class PojTUI:
             "NORMAL",
             "  j/k          上下移动",
             "  g/G          顶部/底部",
+            "  } / {        下一个 / 上一个未写题目",
             "  Ctrl-D/U     半页",
             "  Ctrl-F/B     整页",
             "  Enter / o    用 Vim 打开",
@@ -1279,6 +1280,28 @@ class PojTUI:
         win.get_wch()
         stdscr.refresh()
 
+    def _is_written(self, p: dict) -> bool:
+        d = find_project(p["id"], p["title"])
+        main_py = d / "main.py"
+        try:
+            text = main_py.read_text(encoding="utf-8")
+        except Exception:
+            return False
+        return "写你自己的代码" not in text
+
+    def _jump_unwritten(self, vis: list[dict], direction: int) -> None:
+        i = self.idx + direction
+        while 0 <= i < len(vis):
+            if not self._is_written(vis[i]):
+                self.idx = i
+                self.message = (
+                    f"{'下一个' if direction > 0 else '上一个'}未写题目："
+                    f"{vis[i]['id']} {vis[i]['title']}"
+                )
+                return
+            i += direction
+        self.message = "没有更多未写的题目"
+
     def handle_normal(self, stdscr, ch) -> None:
         vis = self.visible()
         step = max(1, (stdscr.getmaxyx()[0] - 3) // 2)
@@ -1290,6 +1313,10 @@ class PojTUI:
             self.idx = 0
         elif ch == "G":
             self.idx = max(0, len(vis) - 1)
+        elif ch == "}":
+            self._jump_unwritten(vis, 1)
+        elif ch == "{":
+            self._jump_unwritten(vis, -1)
         elif ch == "\x04" or ch == curses.KEY_NPAGE:
             self.idx += step
         elif ch == "\x15":
@@ -1367,6 +1394,10 @@ class PojTUI:
             self.idx = 0
         elif ch == "G":
             self.idx = max(0, len(vis) - 1)
+        elif ch == "}":
+            self._jump_unwritten(vis, 1)
+        elif ch == "{":
+            self._jump_unwritten(vis, -1)
         elif ch in ("\n", "\r", curses.KEY_ENTER):
             self.open_many(stdscr, self.visual_start, self.idx)
             self.mode = "NORMAL"
